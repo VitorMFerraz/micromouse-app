@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="Painel PWA para controle, mapeamento e telemetria do Micromouse.">
+  <meta name="color-scheme" content="dark">
+  <title>Micromouse App</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#inicio" aria-label="Micromouse App - início">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M20 20 35.8 10.8A18.2 18.2 0 1 0 35.8 29.2Z" fill="currentColor"/><circle cx="20" cy="20" r="4" fill="#101114"/></svg></span>
+        <span><strong>Micromouse</strong><small>Controle & telemetria</small></span>
+      </a>
+      <div class="topbar-actions">
+        <div class="connection-pill" id="connectionPill" data-state="disconnected" aria-live="polite">
+          <span class="connection-dot"></span><span id="connectionText">Desconectado</span>
+        </div>
+        <button class="icon-button install-button" id="installButton" type="button" hidden aria-label="Instalar aplicativo" title="Instalar aplicativo">⇩</button>
+      </div>
+    </header>
+
+    <section class="connect-card" aria-label="Conexão com o robô">
+      <div class="connect-copy">
+        <span class="eyebrow">DISPOSITIVO</span>
+        <strong id="deviceTitle">Conecte ao seu Micromouse</strong>
+        <span class="muted" id="deviceHint">Use o IP que o roteador atribuiu ao ESP32-S3.</span>
+      </div>
+      <form id="connectForm" class="connect-form">
+        <label class="sr-only" for="robotHost">IP ou host do ESP32</label>
+        <input id="robotHost" name="robotHost" type="text" inputmode="url" autocomplete="url" placeholder="Ex.: 192.168.0.105" maxlength="80" spellcheck="false" required>
+        <button class="button button-primary" id="connectButton" type="submit">Conectar</button>
+        <button class="button button-quiet" id="disconnectButton" type="button" disabled>Desconectar</button>
+      </form>
+      <p class="connection-note" id="connectionNote">O celular/computador e o ESP32 precisam estar na mesma rede Wi-Fi. A PWA usa o WebSocket /ws do firmware.</p>
+    </section>
+
+    <nav class="tabbar" aria-label="Seções do aplicativo">
+      <button class="tab-button active" type="button" data-tab="overview"><span>◫</span>Visão geral</button>
+      <button class="tab-button" type="button" data-tab="control"><span>✣</span>Controle</button>
+      <button class="tab-button" type="button" data-tab="sensors"><span>⌁</span>Sensores</button>
+      <button class="tab-button" type="button" data-tab="settings"><span>⚙</span>Ajustes</button>
+    </nav>
+
+    <main>
+      <section class="tab-panel active" id="panel-overview" data-panel="overview">
+        <div class="section-heading">
+          <div><span class="eyebrow">PAINEL AO VIVO</span><h1>Visão geral</h1></div>
+          <button class="button button-small button-quiet" type="button" data-command="__sync">Sincronizar ↻</button>
+        </div>
+        <div class="metric-grid">
+          <article class="metric-card"><span class="metric-label">Estado</span><strong id="stateValue">—</strong><small id="strategyValue">Aguardando dados</small></article>
+          <article class="metric-card"><span class="metric-label">Posição</span><strong id="positionValue">(—, —)</strong><small id="directionValue">Direção —</small></article>
+          <article class="metric-card"><span class="metric-label">Exploração</span><strong id="explorationValue">—</strong><small id="unknownValue">Desconhecidas: —</small><div class="progress-track"><i id="explorationBar"></i></div></article>
+          <article class="metric-card"><span class="metric-label">Tempo / movimentos</span><strong id="timeValue">—</strong><small id="movesValue">Movimentos: —</small></article>
+        </div>
+
+        <div class="content-grid overview-grid">
+          <article class="panel map-panel">
+            <div class="panel-heading"><div><span class="eyebrow">NAVEGAÇÃO</span><h2>Labirinto</h2></div><span class="state-chip" id="mapState">Aguardando mapa</span></div>
+            <div class="map-wrap"><canvas id="mazeCanvas" width="600" height="600" aria-label="Mapa do labirinto com posição e orientação do robô"></canvas></div>
+            <div class="map-legend"><span><i class="legend-wall"></i>Paredes</span><span><i class="legend-robot"></i>Robô</span><span><i class="legend-goal"></i>Objetivo</span><span><i class="legend-route"></i>Rota</span></div>
+            <p class="route-text" id="routeText">Aguardando rota planejada.</p>
+          </article>
+          <article class="panel quick-panel">
+            <div class="panel-heading"><div><span class="eyebrow">RESUMO</span><h2>Telemetria</h2></div></div>
+            <div class="data-list">
+              <div><span>PWM dos motores</span><strong id="motorPwm">E: — · D: —</strong></div>
+              <div><span>Orientação (yaw)</span><strong id="yawValue">— °</strong></div>
+              <div><span>Giro Z</span><strong id="gyroValue">— °/s</strong></div>
+              <div><span>Destino</span><strong id="destinationValue">—</strong></div>
+              <div><span>Conexões verificadas</span><strong id="connectionsValue">—</strong></div>
+              <div><span>Último código IR</span><strong id="irValue">—</strong></div>
+            </div>
+            <div class="quick-actions">
+              <button class="button button-primary" type="button" data-command="ready" data-confirm="prepare">Preparar robô</button>
+              <button class="button button-danger" type="button" data-command="power">Parada (Power)</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="panel-control" data-panel="control">
+        <div class="section-heading"><div><span class="eyebrow">COMANDOS DO FIRMWARE</span><h1>Controle</h1></div><span class="state-chip" id="controlState">Sem conexão</span></div>
+        <div class="content-grid control-grid">
+          <article class="panel">
+            <div class="panel-heading"><div><span class="eyebrow">EXECUÇÃO</span><h2>Comandos principais</h2></div></div>
+            <div class="primary-actions">
+              <button class="command-card prepare" type="button" data-command="ready" data-confirm="prepare"><span class="command-icon">▶</span><strong>Preparar</strong><small>Comando ready</small></button>
+              <button class="command-card emergency" type="button" data-command="power"><span class="command-icon">■</span><strong>Parar</strong><small>Comando power</small></button>
+            </div>
+            <div class="divider-line"></div>
+            <div class="panel-heading compact-heading"><div><span class="eyebrow">ALGORITMOS</span><h2>Estratégia de navegação</h2></div></div>
+            <div class="strategy-grid">
+              <button type="button" class="strategy-button" data-command="s1" data-strategy="1"><b>01</b><span>Pela direita</span></button>
+              <button type="button" class="strategy-button" data-command="s2" data-strategy="2"><b>02</b><span>Pela esquerda</span></button>
+              <button type="button" class="strategy-button" data-command="s3" data-strategy="3"><b>03</b><span>Trémaux</span></button>
+              <button type="button" class="strategy-button" data-command="s4" data-strategy="4"><b>04</b><span>Flood Fill</span></button>
+              <button type="button" class="strategy-button" data-command="s5" data-strategy="5"><b>05</b><span>Speed Run</span></button>
+            </div>
+            <p class="helper-text">A escolha de estratégia é processada pelo firmware. A largada continua sujeita às verificações de sensores, IMU e disponibilidade de rota.</p>
+          </article>
+
+          <article class="panel">
+            <div class="panel-heading"><div><span class="eyebrow">AJUSTES RÁPIDOS</span><h2>Modo & sistema</h2></div></div>
+            <div class="setting-list">
+              <button type="button" class="setting-row" data-command="toggleModo"><span><strong>Modo de operação</strong><small>Simulado / Bancada / Pista completa</small></span><b id="modeBadge" class="value-badge">—</b></button>
+              <button type="button" class="setting-row" data-command="toggleAstar"><span><strong>Planejador Speed Run</strong><small>Alternar Dijkstra ponderado / Flood Fill</small></span><b id="astarBadge" class="value-badge">—</b></button>
+              <button type="button" class="setting-row" data-command="toggleImu"><span><strong>Giroscópio IMU</strong><small>Uso do BMI160</small></span><b id="imuBadge" class="value-badge">—</b></button>
+              <button type="button" class="setting-row" data-command="toggleTofOdo"><span><strong>Odômetria frontal ToF</strong><small>ToF ou temporização</small></span><b id="tofBadge" class="value-badge">—</b></button>
+              <button type="button" class="setting-row" data-command="toggleWallApproach"><span><strong>Aproximação segura</strong><small>Redução de velocidade perto da parede</small></span><b id="wallBadge" class="value-badge">—</b></button>
+              <button type="button" class="setting-row" data-command="toggleRet"><span><strong>Retorno à origem</strong><small>Ida e volta / somente ida</small></span><b id="returnBadge" class="value-badge">—</b></button>
+              <button type="button" class="setting-row" data-command="toggleMute"><span><strong>Buzzer</strong><small>Sinalização sonora</small></span><b id="muteBadge" class="value-badge">—</b></button>
+            </div>
+            <div class="divider-line"></div>
+            <div class="panel-heading compact-heading"><div><span class="eyebrow">MEMÓRIA</span><h2>Mapa salvo</h2></div></div>
+            <div class="button-row"><button class="button button-secondary" type="button" data-command="saveMap">Salvar mapa</button><button class="button button-secondary" id="loadMapButton" type="button" data-command="loadMap">Carregar mapa</button></div>
+            <p class="helper-text" id="mapMemoryHint">Estado da memória: aguardando telemetria.</p>
+          </article>
+        </div>
+
+        <article class="panel manual-panel">
+          <div class="panel-heading"><div><span class="eyebrow">CONTROLE MANUAL</span><h2>Comando de movimento contínuo</h2></div><span class="state-chip state-pending">Próxima etapa</span></div>
+          <div class="manual-placeholder">
+            <div class="manual-cross" aria-hidden="true"><span>▲</span><span>◀</span><span>■</span><span>▶</span><span>▼</span></div>
+            <div><strong>Interface planejada; comando ainda não existe no firmware</strong><p>O firmware atual não recebe comandos contínuos de avanço, ré ou giro. Esta área será habilitada quando adicionarmos modo manual com temporizador de segurança, comando de parada ao soltar o botão e watchdog de comunicação.</p></div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-heading"><div><span class="eyebrow">BANCADA</span><h2>Testes disponíveis</h2></div><span class="state-chip state-warning">Rodas suspensas</span></div>
+          <div class="test-grid">
+            <button class="button button-secondary" type="button" data-command="testME">Pulsar motor esquerdo</button>
+            <button class="button button-secondary" type="button" data-command="testMD">Pulsar motor direito</button>
+            <button class="button button-secondary" type="button" data-command="testDriveF">Teste E+ / D+</button>
+            <button class="button button-secondary" type="button" data-command="testDriveR">Teste E− / D−</button>
+            <button class="button button-secondary" type="button" data-command="testComboPN">Teste E+ / D−</button>
+            <button class="button button-secondary" type="button" data-command="testComboNP">Teste E− / D+</button>
+            <button class="button button-secondary" type="button" data-command="testTurn90L">Giro 90° esquerdo</button>
+            <button class="button button-secondary" type="button" data-command="testTurn90R">Giro 90° direito</button>
+            <button class="button button-secondary" type="button" data-command="testCel">Avançar uma célula</button>
+          </div>
+          <p class="helper-text warning-text">Faça os testes de motor com as rodas suspensas e a área livre. Os testes são sequências temporizadas executadas pelo firmware, não um joystick.</p>
+        </article>
+      </section>
+
+      <section class="tab-panel" id="panel-sensors" data-panel="sensors">
+        <div class="section-heading"><div><span class="eyebrow">AQUISIÇÃO EM TEMPO REAL</span><h1>Sensores & diagnóstico</h1></div><button class="button button-small button-quiet" type="button" data-command="rescan">Reescanear I²C</button></div>
+        <div class="sensor-grid">
+          <article class="sensor-card"><div class="sensor-top"><span>ToF esquerdo</span><b id="leftSensorState" class="sensor-state">—</b></div><strong id="leftDistance">— mm</strong><div class="sensor-meter"><i id="leftMeter"></i></div><small>Endereço 0x30</small></article>
+          <article class="sensor-card"><div class="sensor-top"><span>ToF frontal</span><b id="frontSensorState" class="sensor-state">—</b></div><strong id="frontDistance">— mm</strong><div class="sensor-meter"><i id="frontMeter"></i></div><small>Endereço 0x31</small></article>
+          <article class="sensor-card"><div class="sensor-top"><span>ToF direito</span><b id="rightSensorState" class="sensor-state">—</b></div><strong id="rightDistance">— mm</strong><div class="sensor-meter"><i id="rightMeter"></i></div><small>Endereço 0x32</small></article>
+          <article class="sensor-card imu-card"><div class="sensor-top"><span>BMI160 · IMU</span><b id="imuSensorState" class="sensor-state">—</b></div><strong id="imuYaw">—°</strong><div class="imu-secondary">Taxa Z <b id="imuRate">— °/s</b></div><small>Orientação e velocidade angular</small></article>
+        </div>
+        <div class="content-grid diagnostics-grid">
+          <article class="panel">
+            <div class="panel-heading"><div><span class="eyebrow">FALHAS REGISTRADAS</span><h2>Diagnóstico do firmware</h2></div><b class="value-badge" id="errorCount">0 ocorrências</b></div>
+            <div class="error-box" id="errorBox" data-error="false"><strong id="errorStatus">SEM FALHAS REGISTRADAS</strong><p id="errorMessage">Nenhum erro registrado.</p><small id="errorMeta">Aguardando telemetria do robô.</small></div>
+            <button class="button button-secondary" type="button" data-command="clearErr">Limpar histórico exibido</button>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><span class="eyebrow">AJUSTES DE HARDWARE</span><h2>Diagnóstico rápido</h2></div></div>
+            <div class="test-grid two-col">
+              <button class="button button-secondary" type="button" data-command="calGyro">Calibrar giroscópio</button>
+              <button class="button button-secondary" type="button" data-command="invGyro">Inverter eixo Z</button>
+              <button class="button button-secondary" id="invertLeftButton" type="button" data-command="invME">Inverter motor esquerdo: —</button>
+              <button class="button button-secondary" id="invertRightButton" type="button" data-command="invMD">Inverter motor direito: —</button>
+            </div>
+            <div class="data-list compact-data"><div><span>PWM esquerdo</span><strong id="leftPwm">—</strong></div><div><span>PWM direito</span><strong id="rightPwm">—</strong></div><div><span>Aproximação segura</span><strong id="wallApproachState">—</strong></div></div>
+          </article>
+        </div>
+        <div class="export-row"><button class="button button-secondary" id="exportCsvButton" type="button">Exportar resumo CSV</button><span class="muted" id="telemetryTimestamp">Sem atualização recebida.</span></div>
+      </section>
+
+      <section class="tab-panel" id="panel-settings" data-panel="settings">
+        <div class="section-heading"><div><span class="eyebrow">PARÂMETROS DA NAVEGAÇÃO</span><h1>Configurações</h1></div><button class="button button-small button-quiet" id="reloadCalibrationButton" type="button">Recarregar valores</button></div>
+        <article class="panel calibration-panel">
+          <div class="panel-heading"><div><span class="eyebrow">ARMAZENADOS NA FLASH DO ESP32</span><h2>Calibração completa</h2></div><span class="state-chip" id="calibrationState">Sem dados</span></div>
+          <form id="calibrationForm">
+            <div class="calibration-grid">
+              <label class="field"><span>Tamanho da arena</span><input id="calTam" type="number" min="4" max="20" required></label>
+              <label class="field"><span>Alvo X</span><input id="calAx" type="number" min="0" max="19" required></label>
+              <label class="field"><span>Alvo Y</span><input id="calAy" type="number" min="0" max="19" required></label>
+              <label class="field"><span>Kp parede</span><input id="calKp" type="number" step="0.1" required></label>
+              <label class="field"><span>PWM base</span><input id="calVb" type="number" min="40" max="255" required></label>
+              <label class="field"><span>PWM Speed Run</span><input id="calVs" type="number" min="40" max="255" required></label>
+              <label class="field"><span>PWM curva</span><input id="calVc" type="number" min="40" max="255" required></label>
+              <label class="field"><span>PWM mínimo da curva</span><input id="calMc" type="number" min="40" max="255" required></label>
+              <label class="field"><span>Trim motor esquerdo</span><input id="calTe" type="number" min="-40" max="40" required></label>
+              <label class="field"><span>Trim motor direito</span><input id="calTd" type="number" min="-40" max="40" required></label>
+              <label class="field"><span>Giro 90° esquerdo (ms)</span><input id="calGe" type="number" min="80" max="3000" required></label>
+              <label class="field"><span>Giro 90° direito (ms)</span><input id="calGd" type="number" min="80" max="3000" required></label>
+              <label class="field"><span>Giro 180° (ms)</span><input id="calG1" type="number" min="120" max="5000" required></label>
+              <label class="field"><span>Avanço centro (ms)</span><input id="calCt" type="number" min="30" max="1500" required></label>
+              <label class="field"><span>Passo célula (ms)</span><input id="calCl" type="number" min="100" max="3000" required></label>
+              <label class="field"><span>Limiar parede lateral (mm)</span><input id="calLl" type="number" min="30" required></label>
+              <label class="field"><span>Limiar parede frontal (mm)</span><input id="calLf" type="number" min="35" required></label>
+              <label class="field"><span>Parada frontal (mm)</span><input id="calPf" type="number" min="30" required></label>
+              <label class="field"><span>Distância ideal da parede (mm)</span><input id="calDi" type="number" min="25" required></label>
+              <label class="field"><span>Kp reta IMU</span><input id="calKy" type="number" step="0.1" required></label>
+              <label class="field"><span>Kp giro IMU</span><input id="calKg" type="number" step="0.1" required></label>
+              <label class="field"><span>Ângulo de 90° (graus)</span><input id="calA9" type="number" step="0.1" required></label>
+              <label class="field"><span>Penalidade de curva</span><input id="calPc" type="number" min="0" max="30" required></label>
+              <label class="field"><span>PWM teste avanço</span><input id="calPaf" type="number" min="40" max="255" required></label>
+              <label class="field"><span>PWM teste ré</span><input id="calPrf" type="number" min="40" max="255" required></label>
+              <label class="field"><span>PWM mínimo ativo do giro</span><input id="calPmg" type="number" min="35" max="200" required></label>
+              <label class="field"><span>Tamanho da célula (mm)</span><input id="calCell" type="number" min="80" max="200" required></label>
+              <label class="field"><span>PWM mínimo aprox.</span><input id="calPma" type="number" min="40" max="200" required></label>
+              <label class="field"><span>PWM partida aprox.</span><input id="calPpa" type="number" min="40" max="220" required></label>
+              <label class="field"><span>PWM máximo aprox.</span><input id="calPxa" type="number" min="40" max="220" required></label>
+            </div>
+            <div class="form-footer"><span class="helper-text">Os parâmetros são enviados na ordem esperada pelo comando `cal:` do firmware.</span><button class="button button-primary" type="submit">Salvar e aplicar</button></div>
+          </form>
+        </article>
+        <article class="panel about-panel"><div><span class="eyebrow">APLICATIVO</span><h2>Micromouse App</h2><p>Esta versão comunica diretamente com o WebSocket local do ESP32-S3. A interface pode abrir offline, mas os comandos e a telemetria dependem de uma conexão ativa com o robô.</p><p class="muted">Versão inicial · Protocolo compatível com o firmware Wi-Fi dual.</p></div><button class="button button-secondary" type="button" data-command="__sync">Solicitar telemetria atual</button></article>
+      </section>
+    </main>
+
+    <footer class="app-footer"><span>MICROMOUSE · ESP32-S3</span><span id="footerConnection">Aguardando conexão</span></footer>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js" defer></script>
+</body>
+</html>
