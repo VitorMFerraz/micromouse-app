@@ -10,6 +10,11 @@
   "orientation": "any",
   "background_color": "#101114",
   "theme_color": "#101114",
+  "categories": [
+    "utilities",
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "./icons/icon.svg",
