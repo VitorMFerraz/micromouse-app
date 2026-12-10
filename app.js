@@ -341,7 +341,20 @@ function saveCalibration(event) {
 function loadHistorySessions() {
   try {
     const parsed = JSON.parse(storageGet(HISTORY_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed.filter((s) => s && Array.isArray(s.samples)) : [];
+    const sessions = Array.isArray(parsed) ? parsed.filter((s) => s && Array.isArray(s.samples)) : [];
+    // A browser reload cannot resume a sample stream reliably; close stale sessions as interrupted.
+    sessions.forEach((session) => {
+      if (session.status === 'recording' && !session.endedAt) {
+        const now = Date.now();
+        session.endedAt = now;
+        session.endedAtIso = new Date(now).toISOString();
+        session.status = 'interrupted';
+        session.endReason = 'browser_reopened_after_unclosed_session';
+        session.resultStatus = 'conexao_interrompida';
+        session.summary = calculateSessionMetrics(session);
+      }
+    });
+    return sessions;
   } catch (_) { return []; }
 }
 function persistHistory() {
@@ -552,7 +565,7 @@ function safeText(value) {
 }
 function updateStrategyComparison() {
   const target = $('strategyComparison');
-  const sessions = historySessions.filter((s) => s && s.metadata && s.endedAt && Array.isArray(s.samples) && s.samples.length);
+  const sessions = historySessions.filter((s) => s && s.metadata && s.endedAt && s.resultStatus !== 'conexao_interrompida' && s.resultStatus !== 'nao_iniciado' && Array.isArray(s.samples) && s.samples.length);
   const groups = new Map();
   sessions.forEach((session) => {
     const code = session.metadata.strategyCode ?? 'unknown';
