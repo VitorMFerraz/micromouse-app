@@ -3,3 +3,36 @@
 @media(max-width:620px){.app-shell{width:calc(100% - 24px);padding:13px 0 82px}.topbar{margin-bottom:13px}.brand-mark{width:39px;height:39px}.connection-pill{padding:7px 9px;font-size:10px}.connect-card{grid-template-columns:1fr;gap:11px;padding:14px}.connect-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}.connect-form input{grid-column:1/-1}.connect-form .button{min-height:39px}.connection-note{font-size:10px}.tabbar{position:sticky;top:6px;z-index:10;width:100%;justify-content:space-between;margin-bottom:17px;box-shadow:0 5px 22px #0007;backdrop-filter:blur(15px)}.tab-button{flex:1;justify-content:center;flex-direction:column;gap:2px;min-height:48px;padding:4px 2px;font-size:9px}.tab-button span{font-size:16px}.section-heading h1{font-size:21px}.metric-grid{gap:8px}.metric-card{min-height:103px;padding:12px}.metric-card strong{font-size:18px}.metric-label{margin-bottom:9px;font-size:10px}.metric-card small{font-size:10px}.panel{padding:14px;border-radius:15px}.panel-heading h2{font-size:15px}.quick-actions{grid-template-columns:1fr}.manual-placeholder{align-items:flex-start;gap:13px;padding:12px}.manual-cross{transform:scale(.84);transform-origin:top left;margin-right:-9px;margin-bottom:-9px}.manual-placeholder strong{font-size:12px}.test-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.calibration-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.field span{min-height:22px}.form-footer{align-items:stretch;flex-direction:column}.form-footer .button{width:100%}.about-panel{align-items:stretch;flex-direction:column}.export-row{align-items:flex-start;flex-direction:column}.app-footer{font-size:8px}}
 @media(max-width:370px){.metric-card strong{font-size:16px}.sensor-card{padding:12px}.sensor-card>strong{font-size:22px}.strategy-grid{grid-template-columns:1fr}.section-heading{align-items:flex-start}.state-chip{white-space:normal;text-align:center}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Micromouse App v3: joystick, historico local e OTA */
+.connect-form{flex-wrap:wrap}
+.connect-form input{flex:1 1 190px}
+.joystick-layout{display:grid;grid-template-columns:minmax(240px,340px) minmax(210px,1fr);gap:24px;align-items:center}
+.joystick-main{display:flex;flex-direction:column;align-items:center;gap:14px}
+.joystick-pad{position:relative;width:min(100%,320px);aspect-ratio:1;border:1px solid #485064;border-radius:50%;background:radial-gradient(circle,#222632 0 35%,#1a1d26 36% 62%,#15171e 63%);box-shadow:inset 0 0 0 1px #ffffff08,inset 0 0 35px #0008;touch-action:none;user-select:none;cursor:grab;overflow:hidden}
+.joystick-pad::before,.joystick-pad::after{content:"";position:absolute;background:#41465355}
+.joystick-pad::before{width:1px;height:80%;left:50%;top:10%}
+.joystick-pad::after{height:1px;width:80%;left:10%;top:50%}
+.joystick-pad[data-disabled=true]{opacity:.42;cursor:not-allowed}
+.joy-label{position:absolute;z-index:1;color:#858b9b;font-size:9px;font-weight:800;letter-spacing:.1em;pointer-events:none}
+.joy-forward{top:12%;left:50%;transform:translateX(-50%)}
+.joy-back{bottom:12%;left:50%;transform:translateX(-50%)}
+.joy-left{left:10%;top:50%;transform:translateY(-50%)}
+.joy-right{right:10%;top:50%;transform:translateY(-50%)}
+.joystick-knob{position:absolute;z-index:2;left:50%;top:50%;width:29%;aspect-ratio:1;display:grid;place-items:center;border:2px solid #ffe16b;border-radius:50%;background:radial-gradient(circle at 35% 28%,#ffe88b,#b58c12 65%,#6e520b);color:#4a390d;box-shadow:0 7px 22px #0009;transform:translate(-50%,-50%);pointer-events:none;font-size:18px}
+.speed-control{width:100%;display:grid;grid-template-columns:1fr auto;gap:8px 12px;color:var(--muted);font-size:11px}
+.speed-control strong{color:var(--yellow);font:700 12px ui-monospace,Consolas,monospace}
+.speed-control input{grid-column:1/-1;width:100%;accent-color:var(--yellow)}
+.joystick-info{display:flex;flex-direction:column;gap:10px;min-width:0}
+.manual-readout{display:flex;align-items:center;justify-content:space-between;padding:13px 14px;border:1px solid var(--border);border-radius:11px;background:#111217}
+.manual-readout span{color:var(--muted);font-size:11px}
+.manual-readout strong{font:700 17px ui-monospace,Consolas,monospace}
+.manual-stop{width:100%;min-height:48px}
+.ota-panel .helper-text{max-width:850px;margin:0 0 13px}
+.history-metrics{margin-bottom:14px}
+.history-select{max-width:min(100%,280px);height:38px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:#111217;color:var(--text);font-size:11px}
+.history-chart-wrap{width:100%;padding:8px;border:1px solid var(--border);border-radius:12px;background:#111217;overflow:hidden}
+.history-chart-wrap canvas{display:block;width:100%;height:auto;aspect-ratio:900 / 280;border:0;border-radius:5px;background:#111217}
+#historyChartHint{margin:11px 0 0}
+@media(max-width:900px){.joystick-layout{grid-template-columns:minmax(220px,300px) minmax(180px,1fr)}}
+@media(max-width:620px){.connect-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}.connect-form input{grid-column:1/-1;min-width:0}.joystick-layout{grid-template-columns:1fr;gap:17px}.joystick-pad{width:min(78vw,300px)}.joystick-info{display:grid;grid-template-columns:1fr 1fr}.manual-stop,.joystick-info .helper-text{grid-column:1/-1}.history-select{max-width:48%;font-size:10px}.history-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
