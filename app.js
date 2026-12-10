@@ -472,7 +472,7 @@ function startHistorySession() {
   showToast('Registro iniciado: ' + session.id);
 }
 function determineExperimentResult(session, finalSnapshot, reason) {
-  if (reason === 'connection_lost' || reason === 'browser_closed') return 'conexao_interrompida';
+  if (reason === 'connection_lost' || reason === 'browser_closed' || reason === 'manual_disconnect') return 'conexao_interrompida';
   if (!session.observedRunning) return 'nao_iniciado';
   const position = finalSnapshot?.position || {};
   const target = finalSnapshot?.destination || {};
