@@ -16,6 +16,8 @@ const MODE_NAMES = ['Simulado', 'Bancada (ToF)', 'Pista Completa'];
 const HISTORY_KEY = 'micromouse-history-v1';
 const HISTORY_MAX_SESSIONS = 12;
 const HISTORY_MAX_SAMPLES = 2000;
+const EXPERIMENT_SCHEMA_VERSION = 2;
+const APP_VERSION = '1.1.0';
 
 let socket = null;
 let socketGeneration = 0;
@@ -39,6 +41,7 @@ let activeHistorySessionId = null;
 let selectedHistorySessionId = null;
 let lastHistorySampleAt = 0;
 let historyPersistCounter = 0;
+let lastTelemetryState = null;
 
 function storageGet(key) {
   try { return localStorage.getItem(key); } catch (_) { return null; }
@@ -170,7 +173,7 @@ function openSocket(host) {
         $('connectionNote').textContent = `Autenticado em ${host}. Telemetria e comandos locais habilitados.`;
         activeSocket.send('joy_stop');
         activeSocket.send('__sync');
-        startHistorySession();
+        updateExperimentControls();
         clearInterval(heartbeatTimer);
         heartbeatTimer = setInterval(() => {
           if (authenticated && isConnected()) socket.send('__ping');
@@ -207,7 +210,7 @@ function openSocket(host) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
     stopJoystick(false);
-    finishHistorySession();
+    finishHistorySession('connection_lost');
     if (!shouldReconnect) {
       setConnectionState('disconnected', 'Desconectado');
       return;
@@ -241,7 +244,7 @@ function disconnectFromRobot() {
   authenticated = false;
   clearInterval(heartbeatTimer);
   heartbeatTimer = null;
-  finishHistorySession();
+  finishHistorySession('manual_disconnect');
   stopJoystick(false);
   setConnectionState('disconnected', 'Desconectado');
   $('connectionNote').textContent = 'Desconectado manualmente. O firmware continua funcionando no ESP32.';
@@ -276,10 +279,7 @@ function processTelemetry(packet) {
   if (!packet || typeof packet !== 'object') return;
   let redraw = false;
   if (packet.fast) {
-    if (!telemetry) {
-      sendCommand('__sync');
-      return;
-    }
+    if (!telemetry) { sendCommand('__sync'); return; }
     redraw = telemetry.x !== packet.x || telemetry.y !== packet.y || telemetry.dir !== packet.dir;
     Object.assign(telemetry, packet);
   } else {
@@ -287,13 +287,22 @@ function processTelemetry(packet) {
     redraw = true;
     if (packet.cal && !calibrationLoaded) loadCalibration(packet);
   }
+  const previousState = lastTelemetryState;
+  const currentState = numberOrNull(telemetry.st);
+  if (activeHistorySessionId && currentState === 2) {
+    const activeSession = historySessions.find((item) => item.id === activeHistorySessionId);
+    if (activeSession) activeSession.observedRunning = true;
+  }
   lastTelemetryAt = new Date();
   updateDashboard(telemetry);
   if (redraw) drawMaze(telemetry);
   recordHistorySample(telemetry);
+  if (activeHistorySessionId && previousState === 2 && currentState === 0) finishHistorySession('robot_returned_idle');
+  lastTelemetryState = currentState;
   $('joystickPad').dataset.disabled = !authenticated || Number(telemetry.st) !== 0 ? 'true' : 'false';
   if (Number(telemetry.st) !== 0 && joystickPointerId !== null) stopJoystick(true);
-  $('telemetryTimestamp').textContent = `Última atualização: ${lastTelemetryAt.toLocaleTimeString('pt-BR')}`;
+  $('telemetryTimestamp').textContent = 'Última atualização: ' + lastTelemetryAt.toLocaleTimeString('pt-BR');
+  updateExperimentControls();
 }
 
 function loadCalibration(data) {
@@ -335,73 +344,264 @@ function loadHistorySessions() {
     return Array.isArray(parsed) ? parsed.filter((s) => s && Array.isArray(s.samples)) : [];
   } catch (_) { return []; }
 }
-
 function persistHistory() {
   const saved = storageSet(HISTORY_KEY, JSON.stringify(historySessions));
-  $('historyStorageState').textContent = saved ? 'Armazenado neste dispositivo' : 'Armazenamento local indisponível';
+  $('historyStorageState').textContent = saved ? 'Salvo neste dispositivo' : 'Falha ao salvar — exporte os dados agora';
   return saved;
 }
+function cloneData(value) {
+  if (value === undefined || value === null) return null;
+  try { return JSON.parse(JSON.stringify(value)); } catch (_) { return null; }
+}
+function numberOrNull(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function sensorOk(value) { return value === true || value === 1 || value === '1'; }
 
+function snapshotTelemetry(d) {
+  if (!d) return null;
+  return {
+    capturedAt: new Date().toISOString(),
+    state: numberOrNull(d.st),
+    position: { x: numberOrNull(d.x), y: numberOrNull(d.y), direction: numberOrNull(d.dir) },
+    destination: { x: numberOrNull(d.ida ? d.ax : 0), y: numberOrNull(d.ida ? d.ay : 0), ida: !!d.ida },
+    strategy: { code: numberOrNull(d.strat), name: STRATEGY_NAMES[d.strat] || 'Não identificada' },
+    mode: { code: numberOrNull(d.modo), name: MODE_NAMES[d.modo] || 'Não identificado' },
+    maze: {
+      size: numberOrNull(d.tam), exploredCells: numberOrNull(d.exp), unknownCells: numberOrNull(d.desc),
+      walls: cloneData(d.par), visited: cloneData(d.vis), floodValues: cloneData(d.flood), plannedRoute: cloneData(d.rota)
+    },
+    sensors: {
+      tofLeftMm: numberOrNull(d.se), tofFrontMm: numberOrNull(d.sf), tofRightMm: numberOrNull(d.sd),
+      tofLeftOk: sensorOk(d.sok?.[0]), tofFrontOk: sensorOk(d.sok?.[1]), tofRightOk: sensorOk(d.sok?.[2]),
+      imuOk: !!d.imu, yawDeg: numberOrNull(d.yaw), gyroZDegS: numberOrNull(d.gz)
+    },
+    motors: { pwmLeft: numberOrNull(d.pe), pwmRight: numberOrNull(d.pd) },
+    navigation: {
+      elapsedFirmwareMs: numberOrNull(d.t), moves: numberOrNull(d.mov),
+      mapComplete: !!d.mapaCompleto, plannedRouteCells: Array.isArray(d.rota) ? d.rota.length : null
+    },
+    options: {
+      dijkstra: !!d.astar, imuEnabled: !!d.uimu, tofOdometry: !!d.tofOdo,
+      wallApproach: !!d.wallApproach, returnToOrigin: !d.ida, buzzerMuted: !!d.mute
+    },
+    diagnostics: { errorCount: numberOrNull(d.errN), latestError: String(d.err || '') },
+    calibration: cloneData(d.cal)
+  };
+}
+function getExperimentFormMetadata(d) {
+  const repetition = Math.max(1, Math.floor(numberOrNull($('experimentRepetition').value) || 1));
+  return {
+    title: $('experimentTitle').value.trim() || 'Experimento Micromouse',
+    operator: $('experimentOperator').value.trim() || 'Não informado',
+    repetition,
+    mazeId: $('experimentMazeId').value.trim() || 'Não informado',
+    batteryVoltageV: numberOrNull($('experimentBattery').value),
+    firmwareVersion: $('experimentFirmware').value.trim() || 'Não informado',
+    conditions: $('experimentConditions').value.trim(),
+    appVersion: APP_VERSION,
+    strategyCode: numberOrNull(d.strat),
+    strategyName: STRATEGY_NAMES[d.strat] || ('Estratégia ' + (d.strat ?? '—')),
+    modeCode: numberOrNull(d.modo),
+    modeName: MODE_NAMES[d.modo] || 'Não identificado',
+    mazeSize: numberOrNull(d.tam),
+    goalX: numberOrNull(d.ida ? d.ax : 0),
+    goalY: numberOrNull(d.ida ? d.ay : 0),
+    configuration: {
+      calibration: cloneData(d.cal), dijkstra: !!d.astar, imuEnabled: !!d.uimu,
+      tofOdometry: !!d.tofOdo, wallApproach: !!d.wallApproach,
+      returnToOrigin: !d.ida, buzzerMuted: !!d.mute
+    }
+  };
+}
+function updateExperimentControls() {
+  const active = !!activeHistorySessionId;
+  const canStart = authenticated && !!telemetry && Number(telemetry.st) !== 2 && !active;
+  $('startExperimentButton').disabled = !canStart;
+  $('finishExperimentButton').disabled = !active;
+  $('experimentState').textContent = active ? 'Registro em andamento' : (authenticated ? 'Conectado · pronto para registrar' : 'Conecte e autentique o robô');
+  $('experimentStrategyValue').textContent = telemetry ? (STRATEGY_NAMES[telemetry.strat] || ('Estratégia ' + (telemetry.strat ?? '—'))) : 'Aguardando telemetria';
+  $('experimentStrategyMirror').textContent = telemetry ? (STRATEGY_NAMES[telemetry.strat] || ('Estratégia ' + (telemetry.strat ?? '—'))) : 'Será capturada ao iniciar';
+  $('experimentModeValue').textContent = telemetry ? (MODE_NAMES[telemetry.modo] || 'Não identificado') : 'Aguardando telemetria';
+}
 function startHistorySession() {
-  finishHistorySession();
+  if (!authenticated || !telemetry) { showToast('Conecte e autentique o Micromouse antes de iniciar um experimento.'); return; }
+  if (Number(telemetry.st) === 2) { showToast('Inicie o registro antes de colocar o robô em RUNNING.'); return; }
+  if (activeHistorySessionId) { showToast('Já existe um experimento em andamento.'); return; }
   const now = Date.now();
-  const session = { id: `${now}-${Math.random().toString(16).slice(2, 8)}`, startedAt: now, endedAt: null, host: $('robotHost').value.trim(), samples: [] };
+  const session = {
+    schemaVersion: EXPERIMENT_SCHEMA_VERSION,
+    id: 'MM-' + new Date(now).toISOString().replace(/[-:TZ.]/g, '').slice(0, 14) + '-' + Math.random().toString(16).slice(2, 6).toUpperCase(),
+    startedAt: now, startedAtIso: new Date(now).toISOString(), endedAt: null, endedAtIso: null,
+    host: $('robotHost').value.trim(), status: 'recording', endReason: null,
+    observedRunning: Number(telemetry.st) === 2,
+    metadata: getExperimentFormMetadata(telemetry),
+    startSnapshot: snapshotTelemetry(telemetry), finalSnapshot: null, resultStatus: null, samples: []
+  };
   historySessions.unshift(session);
   historySessions = historySessions.slice(0, HISTORY_MAX_SESSIONS);
   activeHistorySessionId = session.id;
   selectedHistorySessionId = session.id;
   lastHistorySampleAt = 0;
+  historyPersistCounter = 0;
+  recordHistorySample(telemetry, true);
   persistHistory();
   updateHistoryUI();
+  updateExperimentControls();
+  showToast('Registro iniciado: ' + session.id);
 }
-
-function finishHistorySession() {
-  if (!activeHistorySessionId) return;
+function determineExperimentResult(session, finalSnapshot, reason) {
+  if (reason === 'connection_lost' || reason === 'browser_closed') return 'conexao_interrompida';
+  if (!session.observedRunning) return 'nao_iniciado';
+  const position = finalSnapshot?.position || {};
+  const target = finalSnapshot?.destination || {};
+  if (position.x !== null && position.y !== null && target.x !== null && target.y !== null &&
+      position.x === target.x && position.y === target.y) return 'destino_alcancado';
+  if (reason === 'robot_returned_idle') return 'parou_antes_do_destino_ou_destino_nao_confirmado';
+  return 'finalizado_sem_confirmacao_de_destino';
+}
+function finishHistorySession(reason = 'manual') {
+  if (!activeHistorySessionId) { updateExperimentControls(); return; }
   const session = historySessions.find((item) => item.id === activeHistorySessionId);
-  if (session && !session.endedAt) session.endedAt = Date.now();
+  if (session) {
+    const now = Date.now();
+    session.endedAt = now;
+    session.endedAtIso = new Date(now).toISOString();
+    session.status = 'finished';
+    session.endReason = reason;
+    session.finalSnapshot = snapshotTelemetry(telemetry);
+    session.resultStatus = determineExperimentResult(session, session.finalSnapshot, reason);
+    session.summary = calculateSessionMetrics(session);
+  }
   activeHistorySessionId = null;
   persistHistory();
   updateHistoryUI();
+  updateExperimentControls();
 }
-
-function recordHistorySample(d) {
+function recordHistorySample(d, force = false) {
   const now = Date.now();
-  if (!activeHistorySessionId || now - lastHistorySampleAt < 500) return;
+  if (!activeHistorySessionId || (!force && now - lastHistorySampleAt < 500)) return;
   const session = historySessions.find((item) => item.id === activeHistorySessionId);
   if (!session) return;
-  const num = (value) => Number.isFinite(Number(value)) ? Number(value) : null;
-  session.samples.push({
-    ts: now, x: num(d.x), y: num(d.y), dir: num(d.dir), state: num(d.st),
-    elapsed: num(d.t), moves: num(d.mov), left: num(d.se), front: num(d.sf), right: num(d.sd),
-    yaw: num(d.yaw), gyro: num(d.gz), pwmL: num(d.pe), pwmR: num(d.pd)
-  });
-  if (session.samples.length > HISTORY_MAX_SAMPLES) session.samples.shift();
-  session.endedAt = null;
+  const sample = {
+    sequence: session.samples.length + 1, ts: now, timestampIso: new Date(now).toISOString(),
+    elapsedSessionMs: now - session.startedAt, state: numberOrNull(d.st),
+    x: numberOrNull(d.x), y: numberOrNull(d.y), dir: numberOrNull(d.dir),
+    mazeSize: numberOrNull(d.tam), goalX: numberOrNull(d.ida ? d.ax : 0), goalY: numberOrNull(d.ida ? d.ay : 0),
+    explored: numberOrNull(d.exp), unknown: numberOrNull(d.desc),
+    elapsedFirmwareMs: numberOrNull(d.t), moves: numberOrNull(d.mov),
+    left: numberOrNull(d.se), front: numberOrNull(d.sf), right: numberOrNull(d.sd),
+    leftOk: sensorOk(d.sok?.[0]), frontOk: sensorOk(d.sok?.[1]), rightOk: sensorOk(d.sok?.[2]),
+    imuOk: !!d.imu, yaw: numberOrNull(d.yaw), gyro: numberOrNull(d.gz),
+    pwmL: numberOrNull(d.pe), pwmR: numberOrNull(d.pd),
+    strategyCode: numberOrNull(d.strat), modeCode: numberOrNull(d.modo),
+    dijkstra: !!d.astar, imuEnabled: !!d.uimu, tofOdometry: !!d.tofOdo,
+    wallApproach: !!d.wallApproach, returnToOrigin: !d.ida,
+    routeLength: Array.isArray(d.rota) ? d.rota.length : null,
+    mapComplete: !!d.mapaCompleto, errorCount: numberOrNull(d.errN), error: String(d.err || '')
+  };
+  session.samples.push(sample);
+  if (session.samples.length > HISTORY_MAX_SAMPLES) { session.samples.shift(); session.samplesTruncated = true; }
   lastHistorySampleAt = now;
   historyPersistCounter++;
-  if (historyPersistCounter >= 10) { historyPersistCounter = 0; persistHistory(); }
+  if (historyPersistCounter >= 10 || force) { historyPersistCounter = 0; persistHistory(); }
   if ($('panel-history').classList.contains('active')) updateHistoryUI(false);
 }
-
+function calculateSessionMetrics(session) {
+  const samples = session?.samples || [];
+  if (!samples.length) return { sampleCount: 0 };
+  const last = samples[samples.length - 1];
+  let activeMs = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const delta = Math.max(0, Math.min(2000, samples[i].ts - samples[i - 1].ts));
+    if (Number(samples[i - 1].state) === 2) activeMs += delta;
+  }
+  const collect = (key) => samples.map((s) => s[key]).filter((v) => Number.isFinite(v));
+  const stats = (values) => {
+    if (!values.length) return { count: 0, mean: null, sd: null, min: null, max: null };
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const variance = values.length > 1 ? values.reduce((sum, value) => sum + Math.pow(value - mean, 2), 0) / (values.length - 1) : 0;
+    return { count: values.length, mean, sd: Math.sqrt(variance), min: Math.min(...values), max: Math.max(...values) };
+  };
+  return {
+    sampleCount: samples.length,
+    recordDurationS: Math.max(0, ((session.endedAt || Date.now()) - session.startedAt) / 1000),
+    observedRunningDurationEstimateS: activeMs / 1000,
+    moves: last.moves, exploredCells: last.explored,
+    finalPosition: { x: last.x, y: last.y, direction: last.dir },
+    sensorAvailability: {
+      left: samples.filter((s) => s.leftOk).length / samples.length,
+      front: samples.filter((s) => s.frontOk).length / samples.length,
+      right: samples.filter((s) => s.rightOk).length / samples.length,
+      imu: samples.filter((s) => s.imuOk).length / samples.length
+    },
+    tofLeftMm: stats(collect('left')), tofFrontMm: stats(collect('front')),
+    tofRightMm: stats(collect('right')), yawDeg: stats(collect('yaw')),
+    gyroZDegS: stats(collect('gyro')), pwmLeft: stats(collect('pwmL')),
+    pwmRight: stats(collect('pwmR')), errorCountFinal: last.errorCount,
+    samplesTruncated: !!session.samplesTruncated
+  };
+}
 function getSelectedHistorySession() {
   return historySessions.find((item) => item.id === selectedHistorySessionId) || historySessions[0] || null;
 }
-
+function safeText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+function updateStrategyComparison() {
+  const target = $('strategyComparison');
+  const sessions = historySessions.filter((s) => s && s.metadata && s.endedAt && Array.isArray(s.samples) && s.samples.length);
+  const groups = new Map();
+  sessions.forEach((session) => {
+    const code = session.metadata.strategyCode ?? 'unknown';
+    if (!groups.has(code)) groups.set(code, []);
+    groups.get(code).push(session);
+  });
+  const mean = (values) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  const sd = (values) => {
+    if (values.length < 2) return 0;
+    const avg = mean(values);
+    return Math.sqrt(values.reduce((sum, value) => sum + Math.pow(value - avg, 2), 0) / (values.length - 1));
+  };
+  const rows = Array.from(groups.entries()).map(([code, items]) => {
+    const durations = items.map((s) => s.summary?.observedRunningDurationEstimateS ?? calculateSessionMetrics(s).observedRunningDurationEstimateS ?? 0);
+    const moves = items.map((s) => Number(s.summary?.moves ?? s.samples[s.samples.length - 1]?.moves)).filter(Number.isFinite);
+    return {
+      name: items[0].metadata.strategyName || ('Estratégia ' + code),
+      count: items.length, durationMean: mean(durations), durationSd: sd(durations),
+      movesMean: mean(moves), movesSd: sd(moves),
+      successCount: items.filter((s) => s.resultStatus === 'destino_alcancado').length
+    };
+  });
+  if (!rows.length) {
+    target.innerHTML = '<p class="helper-text">Finalize ao menos um experimento para comparar estratégias. Sessões antigas não entram nesta tabela.</p>';
+    return;
+  }
+  target.innerHTML = '<div class="comparison-table-wrap"><table class="comparison-table"><thead><tr><th>Estratégia</th><th>Ensaios</th><th>Tempo RUNNING estimado (s)</th><th>Movimentos</th><th>Destino confirmado</th></tr></thead><tbody>' +
+    rows.map((r) => '<tr><td>' + safeText(r.name) + '</td><td>' + r.count + '</td><td>' +
+      (r.durationMean === null ? '—' : r.durationMean.toFixed(2) + ' ± ' + r.durationSd.toFixed(2)) + '</td><td>' +
+      (r.movesMean === null ? '—' : r.movesMean.toFixed(1) + ' ± ' + r.movesSd.toFixed(1)) + '</td><td>' +
+      r.successCount + '/' + r.count + '</td></tr>').join('') +
+    '</tbody></table></div><p class="helper-text">Média ± desvio-padrão amostral. O tempo RUNNING é estimado pelos intervalos entre amostras recebidas; não é uma medição independente.</p>';
+}
 function updateHistoryUI(refreshSelect = true) {
-  const session = getSelectedHistorySession();
   if (refreshSelect) {
     const select = $('historySessionSelect');
     const previous = selectedHistorySessionId;
     select.innerHTML = '';
     if (!historySessions.length) {
-      const option = document.createElement('option'); option.value = ''; option.textContent = 'Nenhuma sessão'; select.append(option);
+      const option = document.createElement('option');
+      option.value = ''; option.textContent = 'Nenhuma sessão'; select.append(option);
       selectedHistorySessionId = null;
     } else {
       historySessions.forEach((item) => {
         const option = document.createElement('option');
         option.value = item.id;
         const when = new Date(item.startedAt).toLocaleString('pt-BR');
-        option.textContent = `${when} · ${item.samples.length} amostras${item.id === activeHistorySessionId ? ' · AO VIVO' : ''}`;
+        const label = item.metadata ? item.metadata.strategyName + ' · ' + item.metadata.title + ' · ' + when : 'Legada · ' + when;
+        option.textContent = label + (item.id === activeHistorySessionId ? ' · AO VIVO' : '');
         select.append(option);
       });
       selectedHistorySessionId = historySessions.some((item) => item.id === previous) ? previous : historySessions[0].id;
@@ -412,24 +612,26 @@ function updateHistoryUI(refreshSelect = true) {
   const samples = chosen?.samples || [];
   $('historySamples').textContent = String(samples.length);
   $('historySessionCount').textContent = String(historySessions.length);
-  if (samples.length) {
-    const first = samples[0], last = samples[samples.length - 1];
-    $('historyDuration').textContent = `${Math.max(0, (last.ts - first.ts) / 1000).toFixed(1)} s`;
+  if (chosen) {
+    const summary = chosen.summary || calculateSessionMetrics(chosen);
+    $('historyDuration').textContent = Number(summary.recordDurationS || 0).toFixed(1) + ' s';
     $('historySessionTime').textContent = new Date(chosen.startedAt).toLocaleString('pt-BR');
-    $('historyPosition').textContent = `(${last.x ?? '—'}, ${last.y ?? '—'})`;
-    $('historyMoves').textContent = `Movimentos: ${last.moves ?? '—'}`;
+    const last = samples[samples.length - 1] || {};
+    $('historyPosition').textContent = '(' + (last.x ?? '—') + ', ' + (last.y ?? '—') + ')';
+    $('historyMoves').textContent = 'Movimentos: ' + (last.moves ?? '—');
   } else {
     $('historyDuration').textContent = '0 s';
-    $('historySessionTime').textContent = 'Nenhuma amostra registrada';
+    $('historySessionTime').textContent = 'Nenhuma sessão selecionada';
     $('historyPosition').textContent = '(—, —)';
     $('historyMoves').textContent = 'Movimentos: —';
   }
   $('exportHistoryButton').disabled = !samples.length;
-  $('clearHistoryButton').disabled = !historySessions.length;
-  $('historyStorageState').textContent = 'Armazenado neste dispositivo';
+  $('exportHistoryJsonButton').disabled = !chosen;
+  $('clearHistoryButton').disabled = !historySessions.length || !!activeHistorySessionId;
+  $('historyStorageState').textContent = activeHistorySessionId ? 'Registrando localmente' : 'Salvo neste dispositivo';
   drawHistoryChart(chosen);
+  updateStrategyComparison();
 }
-
 function drawHistoryChart(session) {
   const canvas = $('historyChart');
   const ctx = canvas.getContext('2d');
@@ -453,12 +655,12 @@ function drawHistoryChart(session) {
   ctx.strokeStyle = '#30323d'; ctx.lineWidth = 1;
   for (let i = 0; i <= 4; i++) { const y = 24 + (h - 54) * i / 4; ctx.beginPath(); ctx.moveTo(48, y); ctx.lineTo(w - 16, y); ctx.stroke(); }
   ctx.fillStyle = '#9295a1'; ctx.font = '12px system-ui'; ctx.textAlign = 'left';
-  if (!points.length) { ctx.fillText('Ainda não há amostras para esta sessão.', 64, h / 2); $('historyChartHint').textContent = 'Conecte o robô para começar a registrar telemetria.'; return; }
+  if (!points.length) { ctx.fillText('Ainda não há amostras para esta sessão.', 64, h / 2); $('historyChartHint').textContent = 'Inicie um experimento conectado para registrar telemetria.'; return; }
   let min = Math.min(...points.map((p) => p.value)), max = Math.max(...points.map((p) => p.value));
   if (min === max) { min -= 1; max += 1; }
   const pad = Math.max((max - min) * .12, 1); min -= pad; max += pad;
-  ctx.fillText(`${max.toFixed(1)} ${config.unit}`, 8, 28);
-  ctx.fillText(`${min.toFixed(1)} ${config.unit}`, 8, h - 20);
+  ctx.fillText(max.toFixed(1) + ' ' + config.unit, 8, 28);
+  ctx.fillText(min.toFixed(1) + ' ' + config.unit, 8, h - 20);
   ctx.strokeStyle = config.color; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.beginPath();
   points.forEach((point, index) => {
     const x = 48 + (w - 66) * (points.length <= 1 ? 0 : index / (points.length - 1));
@@ -466,24 +668,72 @@ function drawHistoryChart(session) {
     if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
-  $('historyChartHint').textContent = `${config.label}: ${points.length} pontos exibidos · mínimo ${Math.min(...points.map((p) => p.value)).toFixed(1)} · máximo ${Math.max(...points.map((p) => p.value)).toFixed(1)} ${config.unit}.`;
+  $('historyChartHint').textContent = config.label + ': ' + points.length + ' pontos exibidos · mínimo ' +
+    Math.min(...points.map((p) => p.value)).toFixed(1) + ' · máximo ' +
+    Math.max(...points.map((p) => p.value)).toFixed(1) + ' ' + config.unit + '.';
 }
-
+function csvCell(value) {
+  const raw = value === null || value === undefined ? '' : String(value);
+  return /[;"\r\n]/.test(raw) ? '"' + raw.replace(/"/g, '""') + '"' : raw;
+}
+function downloadTextFile(filename, content, type) {
+  const blob = new Blob(['\ufeff', content], { type });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = filename;
+  document.body.appendChild(anchor); anchor.click(); anchor.remove();
+  URL.revokeObjectURL(url);
+}
 function exportHistoryCsv() {
   const session = getSelectedHistorySession();
   if (!session || !session.samples.length) { showToast('Não há amostras para exportar.'); return; }
-  const header = 'data_hora;estado;x;y;direcao;tempo_ms;movimentos;tof_esquerdo_mm;tof_frontal_mm;tof_direito_mm;yaw_graus;gyro_z_graus_s;pwm_esquerdo;pwm_direito';
-  const rows = session.samples.map((p) => [new Date(p.ts).toISOString(), p.state, p.x, p.y, p.dir, p.elapsed, p.moves, p.left, p.front, p.right, p.yaw, p.gyro, p.pwmL, p.pwmR].join(';'));
-  const blob = new Blob(['\ufeff' + [header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob); const a = document.createElement('a');
-  a.href = url; a.download = `micromouse_sessao_${new Date(session.startedAt).toISOString().replaceAll(':', '-')}.csv`; a.click(); URL.revokeObjectURL(url);
+  const meta = session.metadata || {};
+  const headers = [
+    'session_id','schema_version','experiment_title','operator','repetition','maze_id','battery_voltage_v',
+    'firmware_version','app_version','conditions','strategy_code','strategy_name','mode_code','mode_name',
+    'maze_size','goal_x','goal_y','sample_sequence','timestamp_iso','elapsed_session_ms','state',
+    'robot_x','robot_y','direction','explored_cells','unknown_cells','elapsed_firmware_ms','moves',
+    'tof_left_mm','tof_left_ok','tof_front_mm','tof_front_ok','tof_right_mm','tof_right_ok',
+    'imu_ok','yaw_deg','gyro_z_deg_s','pwm_left','pwm_right','dijkstra','imu_enabled','tof_odometry',
+    'wall_approach','return_to_origin','planned_route_cells','map_complete','error_count','error_message'
+  ];
+  const rows = session.samples.map((p) => [
+    session.id, session.schemaVersion || 1, meta.title, meta.operator, meta.repetition, meta.mazeId,
+    meta.batteryVoltageV, meta.firmwareVersion, meta.appVersion, meta.conditions,
+    meta.strategyCode, meta.strategyName, meta.modeCode, meta.modeName, meta.mazeSize,
+    meta.goalX, meta.goalY, p.sequence, p.timestampIso, p.elapsedSessionMs, p.state,
+    p.x, p.y, p.dir, p.explored, p.unknown, p.elapsedFirmwareMs, p.moves,
+    p.left, p.leftOk, p.front, p.frontOk, p.right, p.rightOk,
+    p.imuOk, p.yaw, p.gyro, p.pwmL, p.pwmR, p.dijkstra, p.imuEnabled,
+    p.tofOdometry, p.wallApproach, p.returnToOrigin, p.routeLength, p.mapComplete,
+    p.errorCount, p.error
+  ]);
+  const csv = [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
+  const base = 'micromouse_' + session.id.toLowerCase();
+  downloadTextFile(base + '_telemetria.csv', csv, 'text/csv;charset=utf-8;');
+  showToast('CSV experimental exportado.');
 }
-
+function exportHistoryJson() {
+  const session = getSelectedHistorySession();
+  if (!session) { showToast('Selecione uma sessão para exportar.'); return; }
+  const bundle = {
+    schema: 'micromouse-experiment', schemaVersion: session.schemaVersion || 1,
+    exportedAt: new Date().toISOString(), session,
+    calculatedMetrics: session.summary || calculateSessionMetrics(session),
+    notes: {
+      storage: 'A sessão foi registrada localmente pela PWA.',
+      activeDuration: 'Estimativa obtida integrando intervalos de amostragem cujo estado anterior era RUNNING.',
+      distance: 'Nenhuma distância física é inferida. Posição e movimentos são os valores reportados pelo firmware.'
+    }
+  };
+  downloadTextFile('micromouse_' + session.id.toLowerCase() + '_metadados.json',
+    JSON.stringify(bundle, null, 2), 'application/json;charset=utf-8;');
+}
 function clearHistory() {
-  if (!historySessions.length || !window.confirm('Apagar todas as sessões e amostras salvas neste dispositivo?')) return;
-  historySessions = []; activeHistorySessionId = null; selectedHistorySessionId = null;
+  if (activeHistorySessionId) { showToast('Finalize o experimento em andamento antes de apagar o histórico.'); return; }
+  if (!historySessions.length || !window.confirm('Apagar todas as sessões salvas neste dispositivo? Exporte os dados antes, se necessário.')) return;
+  historySessions = []; selectedHistorySessionId = null;
   persistHistory(); updateHistoryUI();
-  if (authenticated) startHistorySession();
   showToast('Histórico local apagado.');
 }
 
@@ -843,6 +1093,9 @@ function initializeApp() {
   });
   $('exportCsvButton').addEventListener('click', exportTelemetryCsv);
   $('exportHistoryButton').addEventListener('click', exportHistoryCsv);
+  $('exportHistoryJsonButton').addEventListener('click', exportHistoryJson);
+  $('startExperimentButton').addEventListener('click', startHistorySession);
+  $('finishExperimentButton').addEventListener('click', () => finishHistorySession('manual'));
   $('clearHistoryButton').addEventListener('click', clearHistory);
   $('historySessionSelect').addEventListener('change', (event) => { selectedHistorySessionId = event.target.value || null; updateHistoryUI(false); });
   $('historyMetric').addEventListener('change', () => drawHistoryChart(getSelectedHistorySession()));
@@ -856,12 +1109,13 @@ function initializeApp() {
   $('joystickPad').addEventListener('lostpointercapture', releaseJoystick);
   window.addEventListener('blur', () => { if (joystickPointerId !== null) stopJoystick(true); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && joystickPointerId !== null) stopJoystick(true); });
-  window.addEventListener('pagehide', () => { if (joystickPointerId !== null) stopJoystick(true); finishHistorySession(); });
+  window.addEventListener('pagehide', () => { if (joystickPointerId !== null) stopJoystick(true); finishHistorySession('browser_closed'); });
   document.querySelectorAll('[data-command]').forEach((button) => button.addEventListener('click', () => handleCommandButton(button)));
   document.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => changeTab(button.dataset.tab)));
   setConnectionState('disconnected', 'Desconectado');
   updateJoystickPosition();
   updateHistoryUI();
+  updateExperimentControls();
   registerPwa();
 }
 
