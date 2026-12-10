@@ -36,3 +36,23 @@
 #historyChartHint{margin:11px 0 0}
 @media(max-width:900px){.joystick-layout{grid-template-columns:minmax(220px,300px) minmax(180px,1fr)}}
 @media(max-width:620px){.connect-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}.connect-form input{grid-column:1/-1;min-width:0}.joystick-layout{grid-template-columns:1fr;gap:17px}.joystick-pad{width:min(78vw,300px)}.joystick-info{display:grid;grid-template-columns:1fr 1fr}.manual-stop,.joystick-info .helper-text{grid-column:1/-1}.history-select{max-width:48%;font-size:10px}.history-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Registro experimental científico */
+.experiment-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.experiment-form-grid input,.experiment-form-grid textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--border);border-radius:9px;background:#111217;color:var(--text);font:12px system-ui,sans-serif}
+.experiment-form-grid input{height:38px}
+.experiment-form-grid textarea{resize:vertical;min-height:64px;line-height:1.45}
+.experiment-wide{grid-column:1/-1}
+.experiment-live-data{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 14px}
+.experiment-live-data>div{display:flex;justify-content:space-between;gap:10px;padding:11px 12px;border:1px solid var(--border);border-radius:10px;background:#111217}
+.experiment-live-data span{color:var(--muted);font-size:11px}
+.experiment-live-data strong{font-size:11px;text-align:right}
+.experiment-actions{margin-bottom:8px}
+.comparison-table-wrap{width:100%;overflow-x:auto}
+.comparison-table{width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap}
+.comparison-table th,.comparison-table td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:left}
+.comparison-table th{color:var(--muted);font-weight:700}
+.comparison-table td{color:var(--text);font-variant-numeric:tabular-nums}
+@media(max-width:900px){.experiment-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.experiment-form-grid{grid-template-columns:1fr}.experiment-wide{grid-column:auto}.experiment-live-data{grid-template-columns:1fr}.experiment-live-data>div{align-items:flex-start;flex-direction:column}.comparison-table{font-size:10px}}
