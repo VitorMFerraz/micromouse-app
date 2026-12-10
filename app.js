@@ -343,6 +343,7 @@ function loadHistorySessions() {
     const parsed = JSON.parse(storageGet(HISTORY_KEY) || '[]');
     const sessions = Array.isArray(parsed) ? parsed.filter((s) => s && Array.isArray(s.samples)) : [];
     // A browser reload cannot resume a sample stream reliably; close stale sessions as interrupted.
+    let recovered = false;
     sessions.forEach((session) => {
       if (session.status === 'recording' && !session.endedAt) {
         const now = Date.now();
@@ -352,8 +353,10 @@ function loadHistorySessions() {
         session.endReason = 'browser_reopened_after_unclosed_session';
         session.resultStatus = 'conexao_interrompida';
         session.summary = calculateSessionMetrics(session);
+        recovered = true;
       }
     });
+    if (recovered) storageSet(HISTORY_KEY, JSON.stringify(sessions));
     return sessions;
   } catch (_) { return []; }
 }
@@ -443,6 +446,10 @@ function startHistorySession() {
   if (!authenticated || !telemetry) { showToast('Conecte e autentique o Micromouse antes de iniciar um experimento.'); return; }
   if (Number(telemetry.st) === 2) { showToast('Inicie o registro antes de colocar o robô em RUNNING.'); return; }
   if (activeHistorySessionId) { showToast('Já existe um experimento em andamento.'); return; }
+  if (historySessions.length >= HISTORY_MAX_SESSIONS) {
+    showToast('Limite de 12 sessões atingido. Exporte o conjunto de dados e apague sessões antigas antes de iniciar novos ensaios.');
+    return;
+  }
   const now = Date.now();
   const session = {
     schemaVersion: EXPERIMENT_SCHEMA_VERSION,
@@ -454,7 +461,6 @@ function startHistorySession() {
     startSnapshot: snapshotTelemetry(telemetry), finalSnapshot: null, resultStatus: null, samples: []
   };
   historySessions.unshift(session);
-  historySessions = historySessions.slice(0, HISTORY_MAX_SESSIONS);
   activeHistorySessionId = session.id;
   selectedHistorySessionId = session.id;
   lastHistorySampleAt = 0;
@@ -477,6 +483,7 @@ function determineExperimentResult(session, finalSnapshot, reason) {
 }
 function finishHistorySession(reason = 'manual') {
   if (!activeHistorySessionId) { updateExperimentControls(); return; }
+  recordHistorySample(telemetry, true);
   const session = historySessions.find((item) => item.id === activeHistorySessionId);
   if (session) {
     const now = Date.now();
@@ -697,11 +704,8 @@ function downloadTextFile(filename, content, type) {
   document.body.appendChild(anchor); anchor.click(); anchor.remove();
   URL.revokeObjectURL(url);
 }
-function exportHistoryCsv() {
-  const session = getSelectedHistorySession();
-  if (!session || !session.samples.length) { showToast('Não há amostras para exportar.'); return; }
-  const meta = session.metadata || {};
-  const headers = [
+function experimentCsvHeaders() {
+  return [
     'session_id','schema_version','experiment_title','operator','repetition','maze_id','battery_voltage_v',
     'firmware_version','app_version','conditions','strategy_code','strategy_name','mode_code','mode_name',
     'maze_size','goal_x','goal_y','sample_sequence','timestamp_iso','elapsed_session_ms','state',
@@ -710,22 +714,56 @@ function exportHistoryCsv() {
     'imu_ok','yaw_deg','gyro_z_deg_s','pwm_left','pwm_right','dijkstra','imu_enabled','tof_odometry',
     'wall_approach','return_to_origin','planned_route_cells','map_complete','error_count','error_message'
   ];
-  const rows = session.samples.map((p) => [
-    session.id, session.schemaVersion || 1, meta.title, meta.operator, meta.repetition, meta.mazeId,
-    meta.batteryVoltageV, meta.firmwareVersion, meta.appVersion, meta.conditions,
-    meta.strategyCode, meta.strategyName, meta.modeCode, meta.modeName, meta.mazeSize,
-    meta.goalX, meta.goalY, p.sequence, p.timestampIso, p.elapsedSessionMs, p.state,
-    p.x, p.y, p.dir, p.explored, p.unknown, p.elapsedFirmwareMs, p.moves,
-    p.left, p.leftOk, p.front, p.frontOk, p.right, p.rightOk,
-    p.imuOk, p.yaw, p.gyro, p.pwmL, p.pwmR, p.dijkstra, p.imuEnabled,
-    p.tofOdometry, p.wallApproach, p.returnToOrigin, p.routeLength, p.mapComplete,
-    p.errorCount, p.error
-  ]);
-  const csv = [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
-  const base = 'micromouse_' + session.id.toLowerCase();
-  downloadTextFile(base + '_telemetria.csv', csv, 'text/csv;charset=utf-8;');
+}
+function experimentCsvRow(session, p) {
+  const meta = session.metadata || {};
+  return [
+    session.id, session.schemaVersion || 1, meta.title || '', meta.operator || '', meta.repetition ?? '',
+    meta.mazeId || '', meta.batteryVoltageV ?? '', meta.firmwareVersion || '', meta.appVersion || '',
+    meta.conditions || '', meta.strategyCode ?? '', meta.strategyName || '', meta.modeCode ?? '',
+    meta.modeName || '', meta.mazeSize ?? '', meta.goalX ?? '', meta.goalY ?? '',
+    p.sequence ?? '', p.timestampIso || (p.ts ? new Date(p.ts).toISOString() : ''),
+    p.elapsedSessionMs ?? '', p.state ?? '', p.x ?? '', p.y ?? '', p.dir ?? '',
+    p.explored ?? '', p.unknown ?? '', p.elapsedFirmwareMs ?? '', p.moves ?? '',
+    p.left ?? '', p.leftOk ?? '', p.front ?? '', p.frontOk ?? '', p.right ?? '', p.rightOk ?? '',
+    p.imuOk ?? '', p.yaw ?? '', p.gyro ?? '', p.pwmL ?? '', p.pwmR ?? '',
+    p.dijkstra ?? '', p.imuEnabled ?? '', p.tofOdometry ?? '', p.wallApproach ?? '',
+    p.returnToOrigin ?? '', p.routeLength ?? '', p.mapComplete ?? '',
+    p.errorCount ?? '', p.error ?? ''
+  ];
+}
+function exportHistoryCsv() {
+  const session = getSelectedHistorySession();
+  if (!session || !session.samples.length) { showToast('Não há amostras para exportar.'); return; }
+  const rows = session.samples.map((p) => experimentCsvRow(session, p));
+  const csv = [experimentCsvHeaders(), ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
+  downloadTextFile('micromouse_' + session.id.toLowerCase() + '_telemetria.csv', csv, 'text/csv;charset=utf-8;');
   showToast('CSV experimental exportado.');
 }
+function exportAllExperiments() {
+  const sessions = historySessions.filter((session) => Array.isArray(session.samples) && session.samples.length);
+  if (!sessions.length) { showToast('Não há ensaios registrados para exportar.'); return; }
+  const rows = sessions.flatMap((session) => session.samples.map((sample) => experimentCsvRow(session, sample)));
+  const csv = [experimentCsvHeaders(), ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
+  const bundle = {
+    schema: 'micromouse-experiment-dataset',
+    schemaVersion: EXPERIMENT_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    sessionCount: sessions.length,
+    sessions,
+    notes: {
+      storage: 'Histórico local exportado da PWA.',
+      activeDuration: 'A duração em RUNNING é estimada pela integração dos intervalos de amostragem.',
+      distance: 'Não há distância física inferida; posição e movimentos são dados reportados pelo firmware.',
+      interrupted: 'Sessões interrompidas são preservadas no backup, mas excluídas da comparação resumida.'
+    }
+  };
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  downloadTextFile('micromouse_dataset_' + stamp + '.csv', csv, 'text/csv;charset=utf-8;');
+  downloadTextFile('micromouse_dataset_' + stamp + '.json', JSON.stringify(bundle, null, 2), 'application/json;charset=utf-8;');
+  showToast(sessions.length + ' sessões incluídas no backup CSV + JSON.');
+}
+
 function exportHistoryJson() {
   const session = getSelectedHistorySession();
   if (!session) { showToast('Selecione uma sessão para exportar.'); return; }
@@ -1107,6 +1145,7 @@ function initializeApp() {
   $('exportCsvButton').addEventListener('click', exportTelemetryCsv);
   $('exportHistoryButton').addEventListener('click', exportHistoryCsv);
   $('exportHistoryJsonButton').addEventListener('click', exportHistoryJson);
+  $('exportAllExperimentsButton').addEventListener('click', exportAllExperiments);
   $('startExperimentButton').addEventListener('click', startHistorySession);
   $('finishExperimentButton').addEventListener('click', () => finishHistorySession('manual'));
   $('clearHistoryButton').addEventListener('click', clearHistory);
