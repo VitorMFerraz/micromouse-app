@@ -113,7 +113,7 @@
             <div class="panel-heading"><div><span class="eyebrow">AJUSTES RÁPIDOS</span><h2>Modo & sistema</h2></div></div>
             <div class="setting-list">
               <button type="button" class="setting-row" data-command="toggleModo"><span><strong>Modo de operação</strong><small>Simulado / Bancada / Pista completa</small></span><b id="modeBadge" class="value-badge">—</b></button>
-              <button type="button" class="setting-row" data-command="toggleAstar"><span><strong>Planejador Speed Run</strong><small>Alternar Dijkstra ponderado / Flood Fill</small></span>><b id="astarBadge" class="value-badge">—</b></button>
+              <button type="button" class="setting-row" data-command="toggleAstar"><span><strong>Planejador Speed Run</strong><small>Alternar Dijkstra ponderado / Flood Fill</small></span><b id="astarBadge" class="value-badge">—</b></button>
               <button type="button" class="setting-row" data-command="toggleImu"><span><strong>Giroscópio IMU</strong><small>Uso do BMI160</small></span><b id="imuBadge" class="value-badge">—</b></button>
               <button type="button" class="setting-row" data-command="toggleTofOdo"><span><strong>Odômetria frontal ToF</strong><small>ToF ou temporização</small></span><b id="tofBadge" class="value-badge">—</b></button>
               <button type="button" class="setting-row" data-command="toggleWallApproach"><span><strong>Aproximação segura</strong><small>Redução de velocidade perto da parede</small></span><b id="wallBadge" class="value-badge">—</b></button>
@@ -164,7 +164,7 @@
       </section>
 
       <section class="tab-panel" id="panel-sensors" data-panel="sensors">
-        <div class="section-heading"><div><span class="eyebrow">AQUISIÇÃO EM TEMPO REAL</span><h1>Sensores & diagnóstico</h1></div><button class="button button-small button-quiet" type="button" data-command="rescan">Reescanear I\u00b2C</button></div>
+        <div class="section-heading"><div><span class="eyebrow">AQUISIÇÃO EM TEMPO REAL</span><h1>Sensores & diagnóstico</h1></div><button class="button button-small button-quiet" type="button" data-command="rescan">Reescanear I²C</button></div>
         <div class="sensor-grid">
           <article class="sensor-card"><div class="sensor-top"><span>ToF esquerdo</span><b id="leftSensorState" class="sensor-state">—</b></div><strong id="leftDistance">— mm</strong><div class="sensor-meter"><i id="leftMeter"></i></div><small>Endereço 0x30</small></article>
           <article class="sensor-card"><div class="sensor-top"><span>ToF frontal</span><b id="frontSensorState" class="sensor-state">—</b></div><strong id="frontDistance">— mm</strong><div class="sensor-meter"><i id="frontMeter"></i></div><small>Endereço 0x31</small></article>
@@ -212,7 +212,7 @@
       </section>
 
       <section class="tab-panel" id="panel-settings" data-panel="settings">
-        <div class="section-heading"><div><span class="eyebrow">PAR\u00c2METROS DA NAVEGAÇ\u00c3O</span><h1>Configurações</h1></div><button class="button button-small button-quiet" id="reloadCalibrationButton" type="button">Recarregar valores</button></div>
+        <div class="section-heading"><div><span class="eyebrow">PARÂMETROS DA NAVEGAÇÃO</span><h1>Configurações</h1></div><button class="button button-small button-quiet" id="reloadCalibrationButton" type="button">Recarregar valores</button></div>
         <article class="panel calibration-panel">
           <div class="panel-heading"><div><span class="eyebrow">ARMAZENADOS NA FLASH DO ESP32</span><h2>Calibração completa</h2></div><span class="state-chip" id="calibrationState">Sem dados</span></div>
           <form id="calibrationForm">
@@ -227,9 +227,9 @@
               <label class="field"><span>PWM mínimo da curva</span><input id="calMc" type="number" min="40" max="255" required></label>
               <label class="field"><span>Trim motor esquerdo</span><input id="calTe" type="number" min="-40" max="40" required></label>
               <label class="field"><span>Trim motor direito</span><input id="calTd" type="number" min="-40" max="40" required></label>
-              <label class="field"><span>Giro 90\u00b0 esquerdo (ms)</span><input id="calGe" type="number" min="80" max="3000" required></label>
-              <label class="field"><span>Giro 90\u00b0 direito (ms)</span><input id="calGd" type="number" min="80" max="3000" required></label>
-              <label class="field"><span>Giro 180\u00b0 (ms)</span><input id="calG1" type="number" min="120" max="5000" required></label>
+              <label class="field"><span>Giro 90° esquerdo (ms)</span><input id="calGe" type="number" min="80" max="3000" required></label>
+              <label class="field"><span>Giro 90° direito (ms)</span><input id="calGd" type="number" min="80" max="3000" required></label>
+              <label class="field"><span>Giro 180° (ms)</span><input id="calG1" type="number" min="120" max="5000" required></label>
               <label class="field"><span>Avanço centro (ms)</span><input id="calCt" type="number" min="30" max="1500" required></label>
               <label class="field"><span>Passo célula (ms)</span><input id="calCl" type="number" min="100" max="3000" required></label>
               <label class="field"><span>Limiar parede lateral (mm)</span><input id="calLl" type="number" min="30" required></label>
@@ -238,7 +238,7 @@
               <label class="field"><span>Distância ideal da parede (mm)</span><input id="calDi" type="number" min="25" required></label>
               <label class="field"><span>Kp reta IMU</span><input id="calKy" type="number" step="0.1" required></label>
               <label class="field"><span>Kp giro IMU</span><input id="calKg" type="number" step="0.1" required></label>
-              <label class="field"><span>\u00c2ngulo de 90\u00b0 (graus)</span><input id="calA9" type="number" step="0.1" required></label>
+              <label class="field"><span>Ângulo de 90° (graus)</span><input id="calA9" type="number" step="0.1" required></label>
               <label class="field"><span>Penalidade de curva</span><input id="calPc" type="number" min="0" max="30" required></label>
               <label class="field"><span>PWM teste avanço</span><input id="calPaf" type="number" min="40" max="255" required></label>
               <label class="field"><span>PWM teste ré</span><input id="calPrf" type="number" min="40" max="255" required></label>
@@ -252,8 +252,8 @@
           </form>
         </article>
         <article class="panel ota-panel">
-          <div class="panel-heading"><div><span class="eyebrow">MANUTENÇ\u00c3O DO ESP32</span><h2>Atualização de firmware (OTA)</h2></div><span class="state-chip state-pending">Rede local</span></div>
-                <p class="helper-text">A atualização abre o gerenciador protegido do próprio ESP32. Gere um arquivo .bin para ESP32-S3 com partições OTA (dois slots de aplicativo), mantenha o robô parado e não desligue a alimentação durante a gravação.</p>
+          <div class="panel-heading"><div><span class="eyebrow">MANUTENÇÃO DO ESP32</span><h2>Atualização de firmware (OTA)</h2></div><span class="state-chip state-pending">Rede local</span></div>
+          <p class="helper-text">A atualização abre o gerenciador protegido do próprio ESP32. Gere um arquivo .bin para ESP32-S3 com partições OTA (dois slots de aplicativo), mantenha o robô parado e não desligue a alimentação durante a gravação.</p>
           <div class="button-row"><button class="button button-primary" id="openOtaButton" type="button" disabled>Abrir atualizador OTA ↗</button></div>
           <p class="helper-text">Na autenticação do navegador, use o usuário <code>micromouse</code> e a chave exibida no Monitor Serial. A atualização só é aceita com o robô em IDLE e sem testes ou joystick ativos.</p>
         </article>
