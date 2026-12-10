@@ -192,7 +192,29 @@
       </section>
 
       <section class="tab-panel" id="panel-history" data-panel="history">
-        <div class="section-heading"><div><span class="eyebrow">REGISTRO LOCAL</span><h1>Histórico & análise</h1></div><span class="state-chip" id="historyStorageState">Armazenado neste dispositivo</span></div>
+        <div class="section-heading"><div><span class="eyebrow">REGISTRO EXPERIMENTAL</span><h1>Histórico & análise</h1></div><span class="state-chip" id="experimentState">Conecte e autentique o robô</span></div>
+        <article class="panel experiment-setup">
+          <div class="panel-heading"><div><span class="eyebrow">IDENTIFICAÇÃO DO ENSAIO</span><h2>Preparar experimento</h2></div><span class="value-badge" id="experimentStrategyValue">Aguardando telemetria</span></div>
+          <div class="experiment-form-grid">
+            <label class="field"><span>Nome do experimento</span><input id="experimentTitle" type="text" maxlength="80" placeholder="Ex.: Labirinto A — Flood Fill"></label>
+            <label class="field"><span>Operador</span><input id="experimentOperator" type="text" maxlength="60" placeholder="Nome ou identificação"></label>
+            <label class="field"><span>Repetição</span><input id="experimentRepetition" type="number" min="1" max="999" value="1"></label>
+            <label class="field"><span>Identificação do labirinto</span><input id="experimentMazeId" type="text" maxlength="60" value="Labirinto A"></label>
+            <label class="field"><span>Tensão da bateria (V)</span><input id="experimentBattery" type="number" min="0" max="30" step="0.01" placeholder="Medida antes do teste"></label>
+            <label class="field"><span>Versão do firmware</span><input id="experimentFirmware" type="text" maxlength="40" placeholder="Preencha manualmente"></label>
+            <label class="field experiment-wide"><span>Condições do ensaio / observações</span><textarea id="experimentConditions" rows="2" maxlength="500" placeholder="Ex.: piso, dimensões, condições de iluminação, alterações no labirinto..."></textarea></label>
+          </div>
+          <div class="experiment-live-data">
+            <div><span>Estratégia lida do ESP32</span><strong id="experimentStrategyMirror">Será capturada ao iniciar</strong></div>
+            <div><span>Modo de operação</span><strong id="experimentModeValue">Aguardando telemetria</strong></div>
+          </div>
+          <div class="button-row experiment-actions">
+            <button class="button button-primary" type="button" id="startExperimentButton" disabled>● Iniciar registro</button>
+            <button class="button button-danger" type="button" id="finishExperimentButton" disabled>■ Finalizar registro</button>
+          </div>
+          <p class="helper-text">O registro não inicia nem movimenta o robô. Selecione a estratégia e configure o ensaio primeiro; depois inicie o registro e execute o teste. A PWA salva os dados localmente neste dispositivo. Exporte cada ensaio após finalizá-lo.</p>
+        </article>
+        <div class="metric-grid history-metrics"><div><span class="eyebrow">REGISTRO LOCAL</span><h1>Histórico & análise</h1></div><span class="state-chip" id="historyStorageState">Armazenado neste dispositivo</span></div>
         <div class="metric-grid history-metrics">
           <article class="metric-card"><span class="metric-label">Amostras da sessão</span><strong id="historySamples">0</strong><small>Leitura a cada 500 ms</small></article>
           <article class="metric-card"><span class="metric-label">Duração registrada</span><strong id="historyDuration">0 s</strong><small id="historySessionTime">Nenhuma sessão selecionada</small></article>
@@ -206,8 +228,12 @@
         </article>
         <article class="panel">
           <div class="panel-heading"><div><span class="eyebrow">SESSÕES SALVAS</span><h2>Dados registrados</h2></div><select id="historySessionSelect" class="history-select" aria-label="Selecionar sessão"><option value="">Nenhuma sessão</option></select></div>
-          <div class="button-row"><button class="button button-secondary" id="exportHistoryButton" type="button">Exportar sessão CSV</button><button class="button button-quiet" id="clearHistoryButton" type="button">Apagar histórico local</button></div>
-          <p class="helper-text">O histórico fica no armazenamento local deste navegador/PWA; não é enviado para nuvem nem salvo na Flash do ESP32. São mantidas até 12 sessões, com até 2.000 amostras por sessão.</p>
+          <div class="button-row"><button class="button button-secondary" id="exportHistoryButton" type="button">Exportar telemetria CSV</button><button class="button button-secondary" id="exportHistoryJsonButton" type="button">Exportar pacote JSON</button><button class="button button-quiet" id="clearHistoryButton" type="button">Apagar histórico local</button></div>
+          <p class="helper-text">O CSV contém uma linha por amostra e repete os metadados do ensaio. O JSON inclui metadados, calibração, estados inicial/final do mapa e métricas. Os dados permanecem no armazenamento deste navegador/PWA; não são enviados à nuvem nem gravados na Flash do ESP32.</p>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="eyebrow">COMPARAÇÃO EXPERIMENTAL</span><h2>Desempenho por estratégia</h2></div></div>
+          <div id="strategyComparison"><p class="helper-text">Finalize ao menos um experimento para comparar estratégias.</p></div>
         </article>
       </section>
 
