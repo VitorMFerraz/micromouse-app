@@ -9,7 +9,7 @@ const CALIBRATION_FIELDS = [
 ];
 const STATE_NAMES = ['IDLE (Parado)', 'ARMED (Preparado)', 'RUNNING (Ativo)'];
 const STRATEGY_NAMES = {
-  1: 'Pela direita', 2: 'Pela esquerda', 3: 'Tr\u00e9maux (arestas)',
+  1: 'Pela direita', 2: 'Pela esquerda', 3: 'Trémaux (arestas)',
   4: 'Flood Fill', 5: 'Speed Run'
 };
 const MODE_NAMES = ['Simulado', 'Bancada (ToF)', 'Pista Completa'];
@@ -75,7 +75,7 @@ function setConnectionState(state, message) {
   $('footerConnection').textContent = message;
   $('connectButton').disabled = state === 'connecting' || state === 'connected';
   $('disconnectButton').disabled = state !== 'connected' && state !== 'connecting';
-  $('controlState').textContent = state === 'connected' ? 'Rob\u00f4 conectado' : message;
+  $('controlState').textContent = state === 'connected' ? 'Robô conectado' : message;
   $('deviceTitle').textContent = state === 'connected' ? `Conectado em ${$('robotHost').value.trim()}` : 'Conecte ao seu Micromouse';
   $('deviceHint').textContent = state === 'connected' ? 'Recebendo dados pelo WebSocket do ESP32-S3.' : 'Use o IP que o roteador atribuiu ao ESP32-S3.';
   document.querySelectorAll('[data-command]').forEach((button) => {
@@ -94,7 +94,7 @@ function normalizeHost(raw) {
   let host = String(raw || '').trim();
   host = host.replace(/^https?:\/\//i, '').replace(/^wss?:\/\//i, '');
   host = host.split('/')[0].trim();
-  if (!host || /\s/.test(host)) throw new Error('Informe um IP ou nome de host v\u00e1lido.');
+  if (!host || /\s/.test(host)) throw new Error('Informe um IP ou nome de host válido.');
   return host;
 }
 
@@ -128,14 +128,14 @@ function connectToRobot(event) {
 function openSocket(host) {
   if (!shouldReconnect) return;
   const generation = ++socketGeneration;
-  setConnectionState('connecting', 'Conectando\u2026');
-  $('connectionNote').textContent = `Tentando ws://${host}/ws. Permita o acesso \u00e0 rede local caso o navegador solicite.`;
+  setConnectionState('connecting', 'Conectando…');
+  $('connectionNote').textContent = `Tentando ws://${host}/ws. Permita o acesso à rede local caso o navegador solicite.`;
 
   try {
     socket = new WebSocket(`ws://${host}/ws`);
   } catch (error) {
-    setConnectionState('error', 'Falha ao iniciar conex\u00e3o');
-    $('connectionNote').textContent = `O navegador n\u00e3o permitiu abrir WebSocket para ${host}. Verifique se a PWA est\u00e1 em HTTPS e se o navegador permite acesso à rede local.`;
+    setConnectionState('error', 'Falha ao iniciar conexão');
+    $('connectionNote').textContent = `O navegador não permitiu abrir WebSocket para ${host}. Verifique se a PWA está em HTTPS e se o navegador permite acesso à rede local.`;
     scheduleReconnect(host);
     return;
   }
@@ -145,15 +145,15 @@ function openSocket(host) {
     if (generation !== socketGeneration) return;
     reconnectDelay = 1200;
     authenticated = false;
-    setConnectionState('connecting', 'Autenticando\u2026');
-    $('connectionNote').textContent = `Canal WebSocket aberto em ${host}. Validando a chave de acesso do ESP32\u2026`;
+    setConnectionState('connecting', 'Autenticando…');
+    $('connectionNote').textContent = `Canal WebSocket aberto em ${host}. Validando a chave de acesso do ESP32…`;
     const token = $('robotToken').value.trim().toLowerCase();
     activeSocket.send(`auth:${token}`);
     clearTimeout(authTimer);
     authTimer = setTimeout(() => {
       if (generation === socketGeneration && !authenticated) {
         shouldReconnect = false;
-        $('connectionNote').textContent = 'O ESP32 n\u00e3o confirmou a autentica\u00e7\u00e3o. Confira a chave do Monitor Serial.';
+        $('connectionNote').textContent = 'O ESP32 não confirmou a autenticação. Confira a chave do Monitor Serial.';
         activeSocket.close();
       }
     }, 5000);
@@ -180,9 +180,9 @@ function openSocket(host) {
         clearTimeout(authTimer);
         shouldReconnect = false;
         $('connectionNote').textContent = status === 'busy'
-          ? 'Outro cliente j\u00e1 est\u00e1 autenticado no Micromouse. Desconecte a outra sess\u00e3o antes de conectar.'
-          : (status === 'expired' || status === 'required' ? 'A sess\u00e3o de autentica\u00e7\u00e3o expirou. Conecte novamente.' : 'Autentica\u00e7\u00e3o recusada. Confira a chave do Monitor Serial do ESP32.');
-        showToast('N\u00e3o foi poss\u00edvel autenticar no ESP32.');
+          ? 'Outro cliente já está autenticado no Micromouse. Desconecte a outra sessão antes de conectar.'
+          : (status === 'expired' || status === 'required' ? 'A sessão de autenticação expirou. Conecte novamente.' : 'Autenticação recusada. Confira a chave do Monitor Serial do ESP32.');
+        showToast('Não foi possível autenticar no ESP32.');
       }
       return;
     }
@@ -190,14 +190,14 @@ function openSocket(host) {
       const packet = JSON.parse(event.data);
       processTelemetry(packet);
     } catch (error) {
-      console.warn('Pacote WebSocket inv\u00e1lido:', error);
-      showToast('O ESP32 enviou uma mensagem que n\u00e3o p\u00f4de ser interpretada.');
+      console.warn('Pacote WebSocket inválido:', error);
+      showToast('O ESP32 enviou uma mensagem que não pôde ser interpretada.');
     }
   });
 
   activeSocket.addEventListener('error', () => {
     if (generation !== socketGeneration) return;
-    $('connectionNote').textContent = `N\u00e3o foi poss\u00edvel comunicar com ${host}. Confirme que est\u00e1 na mesma rede Wi-Fi e que o IP do ESP32 est\u00e1 correto.`;
+    $('connectionNote').textContent = `Não foi possível comunicar com ${host}. Confirme que está na mesma rede Wi-Fi e que o IP do ESP32 está correto.`;
   });
 
   activeSocket.addEventListener('close', () => {
@@ -212,8 +212,8 @@ function openSocket(host) {
       setConnectionState('disconnected', 'Desconectado');
       return;
     }
-    setConnectionState('error', 'Reconectando\u2026');
-    $('connectionNote').textContent = `Conex\u00e3o interrompida com ${host}. Nova tentativa autom\u00e1tica em instantes.`;
+    setConnectionState('error', 'Reconectando…');
+    $('connectionNote').textContent = `Conexão interrompida com ${host}. Nova tentativa automática em instantes.`;
     scheduleReconnect(host);
   });
 }
@@ -236,7 +236,7 @@ function disconnectFromRobot() {
     socket = null;
     if (authenticated && oldSocket.readyState === WebSocket.OPEN) oldSocket.send('joy_stop');
     oldSocket.onclose = null;
-    oldSocket.close(1000, 'Desconex\u00e3o solicitada pelo usu\u00e1rio');
+    oldSocket.close(1000, 'Desconexão solicitada pelo usuário');
   }
   authenticated = false;
   clearInterval(heartbeatTimer);
@@ -249,14 +249,14 @@ function disconnectFromRobot() {
 
 function sendCommand(command) {
   if (!socket || socket.readyState !== WebSocket.OPEN || !authenticated) {
-    showToast('Autentique a conex\u00e3o com o Micromouse antes de enviar comandos.');
+    showToast('Autentique a conexão com o Micromouse antes de enviar comandos.');
     return false;
   }
   try {
     socket.send(command);
     return true;
   } catch (error) {
-    showToast('Falha ao enviar comando. Verifique a conex\u00e3o.');
+    showToast('Falha ao enviar comando. Verifique a conexão.');
     return false;
   }
 }
@@ -265,10 +265,10 @@ function handleCommandButton(button) {
   const command = button.dataset.command;
   if (!command) return;
   if (button.dataset.confirm === 'prepare') {
-    const accepted = window.confirm('Enviar o comando PREPARAR ao Micromouse? Confirme que o rob\u00f4 est\u00e1 em uma condi\u00e7\u00e3o segura para iniciar.');
+    const accepted = window.confirm('Enviar o comando PREPARAR ao Micromouse? Confirme que o robô está em uma condição segura para iniciar.');
     if (!accepted) return;
   }
-  if (command.startsWith('test') && !window.confirm('Executar este teste de bancada? Deixe as rodas suspensas e a \u00e1rea livre.')) return;
+  if (command.startsWith('test') && !window.confirm('Executar este teste de bancada? Deixe as rodas suspensas e a área livre.')) return;
   if (sendCommand(command)) showToast(`Comando enviado: ${command}`);
 }
 
@@ -293,7 +293,7 @@ function processTelemetry(packet) {
   recordHistorySample(telemetry);
   $('joystickPad').dataset.disabled = !authenticated || Number(telemetry.st) !== 0 ? 'true' : 'false';
   if (Number(telemetry.st) !== 0 && joystickPointerId !== null) stopJoystick(true);
-  $('telemetryTimestamp').textContent = `\u00daltima atualiza\u00e7\u00e3o: ${lastTelemetryAt.toLocaleTimeString('pt-BR')}`;
+  $('telemetryTimestamp').textContent = `Última atualização: ${lastTelemetryAt.toLocaleTimeString('pt-BR')}`;
 }
 
 function loadCalibration(data) {
@@ -314,18 +314,18 @@ function loadCalibration(data) {
 function saveCalibration(event) {
   event.preventDefault();
   if (!telemetry) {
-    showToast('Aguardando telemetria para validar a calibra\u00e7\u00e3o atual.');
+    showToast('Aguardando telemetria para validar a calibração atual.');
     return;
   }
   const values = CALIBRATION_FIELDS.map((id) => $(id).value.trim());
   if (values.some((value) => value === '' || !Number.isFinite(Number(value)))) {
-    showToast('Preencha todos os par\u00e2metros de calibra\u00e7\u00e3o com valores num\u00e9ricos.');
+    showToast('Preencha todos os parâmetros de calibração com valores numéricos.');
     return;
   }
   const calibrationCommand = `cal:${values.join(',')}`;
   if (sendCommand(calibrationCommand)) {
     $('calibrationState').textContent = 'Enviado ao ESP32';
-    showToast('Par\u00e2metros enviados. O firmware aplicar\u00e1 e salvar\u00e1 na Flash.');
+    showToast('Parâmetros enviados. O firmware aplicará e salvará na Flash.');
   }
 }
 
@@ -338,7 +338,7 @@ function loadHistorySessions() {
 
 function persistHistory() {
   const saved = storageSet(HISTORY_KEY, JSON.stringify(historySessions));
-  $('historyStorageState').textContent = saved ? 'Armazenado neste dispositivo' : 'Armazenamento local indispon\u00edvel';
+  $('historyStorageState').textContent = saved ? 'Armazenado neste dispositivo' : 'Armazenamento local indisponível';
   return saved;
 }
 
@@ -394,14 +394,14 @@ function updateHistoryUI(refreshSelect = true) {
     const previous = selectedHistorySessionId;
     select.innerHTML = '';
     if (!historySessions.length) {
-      const option = document.createElement('option'); option.value = ''; option.textContent = 'Nenhuma sess\u00e3o'; select.append(option);
+      const option = document.createElement('option'); option.value = ''; option.textContent = 'Nenhuma sessão'; select.append(option);
       selectedHistorySessionId = null;
     } else {
       historySessions.forEach((item) => {
         const option = document.createElement('option');
         option.value = item.id;
         const when = new Date(item.startedAt).toLocaleString('pt-BR');
-        option.textContent = `${when} \u00b7 ${item.samples.length} amostras${item.id === activeHistorySessionId ? ' \u00b7 AO VIVO' : ''}`;
+        option.textContent = `${when} · ${item.samples.length} amostras${item.id === activeHistorySessionId ? ' · AO VIVO' : ''}`;
         select.append(option);
       });
       selectedHistorySessionId = historySessions.some((item) => item.id === previous) ? previous : historySessions[0].id;
@@ -416,13 +416,13 @@ function updateHistoryUI(refreshSelect = true) {
     const first = samples[0], last = samples[samples.length - 1];
     $('historyDuration').textContent = `${Math.max(0, (last.ts - first.ts) / 1000).toFixed(1)} s`;
     $('historySessionTime').textContent = new Date(chosen.startedAt).toLocaleString('pt-BR');
-    $('historyPosition').textContent = `(${last.x ?? '\u2014'}, ${last.y ?? '\u2014'})`;
-    $('historyMoves').textContent = `Movimentos: ${last.moves ?? '\u2014'}`;
+    $('historyPosition').textContent = `(${last.x ?? '—'}, ${last.y ?? '—'})`;
+    $('historyMoves').textContent = `Movimentos: ${last.moves ?? '—'}`;
   } else {
     $('historyDuration').textContent = '0 s';
     $('historySessionTime').textContent = 'Nenhuma amostra registrada';
-    $('historyPosition').textContent = '(\u2014, \u2014)';
-    $('historyMoves').textContent = 'Movimentos: \u2014';
+    $('historyPosition').textContent = '(—, —)';
+    $('historyMoves').textContent = 'Movimentos: —';
   }
   $('exportHistoryButton').disabled = !samples.length;
   $('clearHistoryButton').disabled = !historySessions.length;
@@ -442,9 +442,9 @@ function drawHistoryChart(session) {
     front: { key: 'front', label: 'ToF frontal', unit: 'mm', color: '#ffd43b' },
     left: { key: 'left', label: 'ToF esquerdo', unit: 'mm', color: '#82b5ff' },
     right: { key: 'right', label: 'ToF direito', unit: 'mm', color: '#4ade80' },
-    yaw: { key: 'yaw', label: 'Yaw', unit: '\u00b0', color: '#b39aff' },
-    gyro: { key: 'gyro', label: 'Giro Z', unit: '\u00b0/s', color: '#ff9f6e' },
-    pwm: { key: 'pwm', label: 'PWM m\u00e9dio', unit: 'PWM', color: '#f4f4f6' }
+    yaw: { key: 'yaw', label: 'Yaw', unit: '°', color: '#b39aff' },
+    gyro: { key: 'gyro', label: 'Giro Z', unit: '°/s', color: '#ff9f6e' },
+    pwm: { key: 'pwm', label: 'PWM médio', unit: 'PWM', color: '#f4f4f6' }
   }[metric];
   const points = all.slice(-120).map((sample) => ({
     ts: sample.ts,
@@ -453,7 +453,7 @@ function drawHistoryChart(session) {
   ctx.strokeStyle = '#30323d'; ctx.lineWidth = 1;
   for (let i = 0; i <= 4; i++) { const y = 24 + (h - 54) * i / 4; ctx.beginPath(); ctx.moveTo(48, y); ctx.lineTo(w - 16, y); ctx.stroke(); }
   ctx.fillStyle = '#9295a1'; ctx.font = '12px system-ui'; ctx.textAlign = 'left';
-  if (!points.length) { ctx.fillText('Ainda n\u00e3o h\u00e1 amostras para esta sess\u00e3o.', 64, h / 2); $('historyChartHint').textContent = 'Conecte o rob\u00f4 para come\u00e7ar a registrar telemetria.'; return; }
+  if (!points.length) { ctx.fillText('Ainda não há amostras para esta sessão.', 64, h / 2); $('historyChartHint').textContent = 'Conecte o robô para começar a registrar telemetria.'; return; }
   let min = Math.min(...points.map((p) => p.value)), max = Math.max(...points.map((p) => p.value));
   if (min === max) { min -= 1; max += 1; }
   const pad = Math.max((max - min) * .12, 1); min -= pad; max += pad;
@@ -466,10 +466,10 @@ function drawHistoryChart(session) {
     if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
-  $('historyChartHint').textContent = `${config.label}: ${points.length} pontos exibidos \u00b7 m\u00ednimo ${Math.min(...points.map((p) => p.value)).toFixed(1)} \u00b7 m\u00e1ximo ${Math.max(...points.map((p) => p.value)).toFixed(1)} ${config.unit}.`;
+  $('historyChartHint').textContent = `${config.label}: ${points.length} pontos exibidos · mínimo ${Math.min(...points.map((p) => p.value)).toFixed(1)} · máximo ${Math.max(...points.map((p) => p.value)).toFixed(1)} ${config.unit}.`;
 }
 
 function exportHistoryCsv() {
   const session = getSelectedHistorySession();
-  if (!session || !session.samples.length) { showToast('N\u00e3o h\u00e1 amostras para exportar.'); return; }
+  if (!session || !session.samples.length) { showToast('Não há amostras para exportar.'); return; }
   const header = 'data_hora;estado;x;y;dir
