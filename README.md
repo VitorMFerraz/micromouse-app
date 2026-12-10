@@ -41,7 +41,7 @@ Os metadados incluem identificador da sessão, nome do ensaio, operador, repeti�
 
 ## Armazenamento
 
-O histórico é salvo localmente no navegador/PWA utilizado. Não há sincronização na nuvem nem gravação na Flash do ESP32. O limite atual é de 12 sessões e 2.000 amostras por sessão; sessões anteriores a este módulo permanecem identificadas como legadas e não entram na comparação experimental. Exporte CSV e JSON após cada execução e mantenha cópias de segurança externas.
+O histórico é salvo localmente no navegador/PWA utilizado. Não há sincronização na nuvem nem gravação na Flash do ESP32. O limite atual é de 12 sessões e 2.000 amostras por sessão. Ao atingir o limite, o aplicativo bloqueia novos registros em vez de apagar sessões antigas silenciosamente. Use Backup geral CSV + JSON para exportar o conjunto completo e, depois de verificar os arquivos, limpe o histórico para liberar espaço. Sessões anteriores a este módulo permanecem identificadas como legadas e não entram na comparação experimental. Exporte os dados após cada bloco de ensaios e mantenha cópias externas.
 
 ## Conexão e segurança
 
