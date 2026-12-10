@@ -522,8 +522,17 @@ function recordHistorySample(d, force = false) {
     routeLength: Array.isArray(d.rota) ? d.rota.length : null,
     mapComplete: !!d.mapaCompleto, errorCount: numberOrNull(d.errN), error: String(d.err || '')
   };
+  if (session.samples.length >= HISTORY_MAX_SAMPLES) {
+    session.samplesTruncated = true;
+    session.droppedSamples = (session.droppedSamples || 0) + 1;
+    lastHistorySampleAt = now;
+    if (session.droppedSamples === 1) {
+      persistHistory();
+      showToast('Limite de 2.000 amostras atingido. As primeiras amostras foram preservadas; o restante deste ensaio não será registrado.');
+    }
+    return;
+  }
   session.samples.push(sample);
-  if (session.samples.length > HISTORY_MAX_SAMPLES) { session.samples.shift(); session.samplesTruncated = true; }
   lastHistorySampleAt = now;
   historyPersistCounter++;
   if (historyPersistCounter >= 10 || force) { historyPersistCounter = 0; persistHistory(); }
@@ -648,7 +657,9 @@ function updateHistoryUI(refreshSelect = true) {
   $('exportHistoryButton').disabled = !samples.length;
   $('exportHistoryJsonButton').disabled = !chosen;
   $('clearHistoryButton').disabled = !historySessions.length || !!activeHistorySessionId;
-  $('historyStorageState').textContent = activeHistorySessionId ? 'Registrando localmente' : 'Salvo neste dispositivo';
+  $('historyStorageState').textContent = chosen?.samplesTruncated
+    ? 'Limite atingido · amostras parciais'
+    : (activeHistorySessionId ? 'Registrando localmente' : 'Salvo neste dispositivo');
   drawHistoryChart(chosen);
   updateStrategyComparison();
 }
@@ -712,7 +723,8 @@ function experimentCsvHeaders() {
     'robot_x','robot_y','direction','explored_cells','unknown_cells','elapsed_firmware_ms','moves',
     'tof_left_mm','tof_left_ok','tof_front_mm','tof_front_ok','tof_right_mm','tof_right_ok',
     'imu_ok','yaw_deg','gyro_z_deg_s','pwm_left','pwm_right','dijkstra','imu_enabled','tof_odometry',
-    'wall_approach','return_to_origin','planned_route_cells','map_complete','error_count','error_message'
+    'wall_approach','return_to_origin','planned_route_cells','map_complete','error_count','error_message',
+    'session_samples_truncated','session_samples_dropped'
   ];
 }
 function experimentCsvRow(session, p) {
@@ -729,7 +741,7 @@ function experimentCsvRow(session, p) {
     p.imuOk ?? '', p.yaw ?? '', p.gyro ?? '', p.pwmL ?? '', p.pwmR ?? '',
     p.dijkstra ?? '', p.imuEnabled ?? '', p.tofOdometry ?? '', p.wallApproach ?? '',
     p.returnToOrigin ?? '', p.routeLength ?? '', p.mapComplete ?? '',
-    p.errorCount ?? '', p.error ?? ''
+    p.errorCount ?? '', p.error ?? '', !!session.samplesTruncated, session.droppedSamples || 0
   ];
 }
 function exportHistoryCsv() {
