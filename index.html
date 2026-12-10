@@ -34,17 +34,19 @@
       </div>
       <form id="connectForm" class="connect-form">
         <label class="sr-only" for="robotHost">IP ou host do ESP32</label>
-        <input id="robotHost" name="robotHost" type="text" inputmode="url" autocomplete="url" placeholder="Ex.: 192.168.0.105" maxlength="80" spellcheck="false" required>
+        <input id="robotHost" name="robotHost" type="text" inputmode="url" autocomplete="url" placeholder="IP do ESP32 · ex.: 192.168.1.105" maxlength="80" spellcheck="false" required>
+        <input id="robotToken" name="robotToken" type="password" autocomplete="current-password" placeholder="Chave de acesso do Monitor Serial" maxlength="32" required aria-label="Chave de autenticação do ESP32">
         <button class="button button-primary" id="connectButton" type="submit">Conectar</button>
         <button class="button button-quiet" id="disconnectButton" type="button" disabled>Desconectar</button>
       </form>
-      <p class="connection-note" id="connectionNote">O celular/computador e o ESP32 precisam estar na mesma rede Wi-Fi. A PWA usa o WebSocket /ws do firmware.</p>
+      <p class="connection-note" id="connectionNote">Use a chave gerada pelo firmware e exibida no Monitor Serial na primeira inicialização. O celular e o ESP32 devem estar na mesma rede local.</p>
     </section>
 
     <nav class="tabbar" aria-label="Seções do aplicativo">
       <button class="tab-button active" type="button" data-tab="overview"><span>◫</span>Visão geral</button>
       <button class="tab-button" type="button" data-tab="control"><span>✣</span>Controle</button>
       <button class="tab-button" type="button" data-tab="sensors"><span>⌁</span>Sensores</button>
+      <button class="tab-button" type="button" data-tab="history"><span>▤</span>Histórico</button>
       <button class="tab-button" type="button" data-tab="settings"><span>⚙</span>Ajustes</button>
     </nav>
 
@@ -111,7 +113,7 @@
             <div class="panel-heading"><div><span class="eyebrow">AJUSTES RÁPIDOS</span><h2>Modo & sistema</h2></div></div>
             <div class="setting-list">
               <button type="button" class="setting-row" data-command="toggleModo"><span><strong>Modo de operação</strong><small>Simulado / Bancada / Pista completa</small></span><b id="modeBadge" class="value-badge">—</b></button>
-              <button type="button" class="setting-row" data-command="toggleAstar"><span><strong>Planejador Speed Run</strong><small>Alternar Dijkstra ponderado / Flood Fill</small></span><b id="astarBadge" class="value-badge">—</b></button>
+              <button type="button" class="setting-row" data-command="toggleAstar"><span><strong>Planejador Speed Run</strong><small>Alternar Dijkstra ponderado / Flood Fill</small></span>><b id="astarBadge" class="value-badge">—</b></button>
               <button type="button" class="setting-row" data-command="toggleImu"><span><strong>Giroscópio IMU</strong><small>Uso do BMI160</small></span><b id="imuBadge" class="value-badge">—</b></button>
               <button type="button" class="setting-row" data-command="toggleTofOdo"><span><strong>Odômetria frontal ToF</strong><small>ToF ou temporização</small></span><b id="tofBadge" class="value-badge">—</b></button>
               <button type="button" class="setting-row" data-command="toggleWallApproach"><span><strong>Aproximação segura</strong><small>Redução de velocidade perto da parede</small></span><b id="wallBadge" class="value-badge">—</b></button>
@@ -126,10 +128,21 @@
         </div>
 
         <article class="panel manual-panel">
-          <div class="panel-heading"><div><span class="eyebrow">CONTROLE MANUAL</span><h2>Comando de movimento contínuo</h2></div><span class="state-chip state-pending">Próxima etapa</span></div>
-          <div class="manual-placeholder">
-            <div class="manual-cross" aria-hidden="true"><span>▲</span><span>◀</span><span>■</span><span>▶</span><span>▼</span></div>
-            <div><strong>Interface planejada; comando ainda não existe no firmware</strong><p>O firmware atual não recebe comandos contínuos de avanço, ré ou giro. Esta área será habilitada quando adicionarmos modo manual com temporizador de segurança, comando de parada ao soltar o botão e watchdog de comunicação.</p></div>
+          <div class="panel-heading"><div><span class="eyebrow">CONTROLE MANUAL</span><h2>Joystick virtual</h2></div><span class="state-chip state-warning" id="joystickState">Aguardando conexão</span></div>
+          <div class="joystick-layout">
+            <div class="joystick-main">
+              <div class="joystick-pad" id="joystickPad" role="application" aria-label="Arraste o joystick para controlar os motores" tabindex="0">
+                <span class="joy-label joy-forward">FRENTE</span><span class="joy-label joy-back">RÉ</span><span class="joy-label joy-left">ESQ.</span><span class="joy-label joy-right">DIR.</span>
+                <div class="joystick-knob" id="joystickKnob"><span>●</span></div>
+              </div>
+              <label class="speed-control" for="joystickSpeed"><span>Limite de velocidade</span><strong id="joystickSpeedValue">100 PWM</strong><input id="joystickSpeed" type="range" min="40" max="150" step="5" value="100"></label>
+            </div>
+            <div class="joystick-info">
+              <div class="manual-readout"><span>Motor esquerdo</span><strong id="manualLeftPwm">0</strong></div>
+              <div class="manual-readout"><span>Motor direito</span><strong id="manualRightPwm">0</strong></div>
+              <button class="button button-danger manual-stop" id="manualStopButton" type="button" disabled>■ PARADA IMEDIATA</button>
+              <p class="helper-text">Toque e arraste o controle. Ao soltar, os dois motores recebem parada. O firmware também aplica watchdog de 350 ms e interrompe uma sessão manual após 15 s contínuos. O joystick só funciona com o robô em IDLE.</p>
+            </div>
           </div>
         </article>
 
@@ -151,7 +164,7 @@
       </section>
 
       <section class="tab-panel" id="panel-sensors" data-panel="sensors">
-        <div class="section-heading"><div><span class="eyebrow">AQUISIÇÃO EM TEMPO REAL</span><h1>Sensores & diagnóstico</h1></div><button class="button button-small button-quiet" type="button" data-command="rescan">Reescanear I²C</button></div>
+        <div class="section-heading"><div><span class="eyebrow">AQUISIÇÃO EM TEMPO REAL</span><h1>Sensores & diagnóstico</h1></div><button class="button button-small button-quiet" type="button" data-command="rescan">Reescanear I\u00b2C</button></div>
         <div class="sensor-grid">
           <article class="sensor-card"><div class="sensor-top"><span>ToF esquerdo</span><b id="leftSensorState" class="sensor-state">—</b></div><strong id="leftDistance">— mm</strong><div class="sensor-meter"><i id="leftMeter"></i></div><small>Endereço 0x30</small></article>
           <article class="sensor-card"><div class="sensor-top"><span>ToF frontal</span><b id="frontSensorState" class="sensor-state">—</b></div><strong id="frontDistance">— mm</strong><div class="sensor-meter"><i id="frontMeter"></i></div><small>Endereço 0x31</small></article>
@@ -178,8 +191,28 @@
         <div class="export-row"><button class="button button-secondary" id="exportCsvButton" type="button">Exportar resumo CSV</button><span class="muted" id="telemetryTimestamp">Sem atualização recebida.</span></div>
       </section>
 
+      <section class="tab-panel" id="panel-history" data-panel="history">
+        <div class="section-heading"><div><span class="eyebrow">REGISTRO LOCAL</span><h1>Histórico & análise</h1></div><span class="state-chip" id="historyStorageState">Armazenado neste dispositivo</span></div>
+        <div class="metric-grid history-metrics">
+          <article class="metric-card"><span class="metric-label">Amostras da sessão</span><strong id="historySamples">0</strong><small>Leitura a cada 500 ms</small></article>
+          <article class="metric-card"><span class="metric-label">Duração registrada</span><strong id="historyDuration">0 s</strong><small id="historySessionTime">Nenhuma sessão selecionada</small></article>
+          <article class="metric-card"><span class="metric-label">Última posição</span><strong id="historyPosition">(—, —)</strong><small id="historyMoves">Movimentos: —</small></article>
+          <article class="metric-card"><span class="metric-label">Sessões guardadas</span><strong id="historySessionCount">0</strong><small>Até 12 sessões neste navegador</small></article>
+        </div>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="eyebrow">CURVA TEMPORAL</span><h2>Comportamento do robô</h2></div><select id="historyMetric" class="history-select" aria-label="Métrica do gráfico"><option value="front">ToF frontal (mm)</option><option value="left">ToF esquerdo (mm)</option><option value="right">ToF direito (mm)</option><option value="yaw">Yaw (graus)</option><option value="gyro">Giro Z (graus/s)</option><option value="pwm">PWM médio</option></select></div>
+          <div class="history-chart-wrap"><canvas id="historyChart" width="900" height="280" aria-label="Gráfico de histórico de telemetria"></canvas></div>
+          <p class="helper-text" id="historyChartHint">O gráfico mostra até as 120 amostras mais recentes da sessão selecionada.</p>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="eyebrow">SESSÕES SALVAS</span><h2>Dados registrados</h2></div><select id="historySessionSelect" class="history-select" aria-label="Selecionar sessão"><option value="">Nenhuma sessão</option></select></div>
+          <div class="button-row"><button class="button button-secondary" id="exportHistoryButton" type="button">Exportar sessão CSV</button><button class="button button-quiet" id="clearHistoryButton" type="button">Apagar histórico local</button></div>
+          <p class="helper-text">O histórico fica no armazenamento local deste navegador/PWA; não é enviado para nuvem nem salvo na Flash do ESP32. São mantidas até 12 sessões, com até 2.000 amostras por sessão.</p>
+        </article>
+      </section>
+
       <section class="tab-panel" id="panel-settings" data-panel="settings">
-        <div class="section-heading"><div><span class="eyebrow">PARÂMETROS DA NAVEGAÇÃO</span><h1>Configurações</h1></div><button class="button button-small button-quiet" id="reloadCalibrationButton" type="button">Recarregar valores</button></div>
+        <div class="section-heading"><div><span class="eyebrow">PAR\u00c2METROS DA NAVEGAÇ\u00c3O</span><h1>Configurações</h1></div><button class="button button-small button-quiet" id="reloadCalibrationButton" type="button">Recarregar valores</button></div>
         <article class="panel calibration-panel">
           <div class="panel-heading"><div><span class="eyebrow">ARMAZENADOS NA FLASH DO ESP32</span><h2>Calibração completa</h2></div><span class="state-chip" id="calibrationState">Sem dados</span></div>
           <form id="calibrationForm">
@@ -194,9 +227,9 @@
               <label class="field"><span>PWM mínimo da curva</span><input id="calMc" type="number" min="40" max="255" required></label>
               <label class="field"><span>Trim motor esquerdo</span><input id="calTe" type="number" min="-40" max="40" required></label>
               <label class="field"><span>Trim motor direito</span><input id="calTd" type="number" min="-40" max="40" required></label>
-              <label class="field"><span>Giro 90° esquerdo (ms)</span><input id="calGe" type="number" min="80" max="3000" required></label>
-              <label class="field"><span>Giro 90° direito (ms)</span><input id="calGd" type="number" min="80" max="3000" required></label>
-              <label class="field"><span>Giro 180° (ms)</span><input id="calG1" type="number" min="120" max="5000" required></label>
+              <label class="field"><span>Giro 90\u00b0 esquerdo (ms)</span><input id="calGe" type="number" min="80" max="3000" required></label>
+              <label class="field"><span>Giro 90\u00b0 direito (ms)</span><input id="calGd" type="number" min="80" max="3000" required></label>
+              <label class="field"><span>Giro 180\u00b0 (ms)</span><input id="calG1" type="number" min="120" max="5000" required></label>
               <label class="field"><span>Avanço centro (ms)</span><input id="calCt" type="number" min="30" max="1500" required></label>
               <label class="field"><span>Passo célula (ms)</span><input id="calCl" type="number" min="100" max="3000" required></label>
               <label class="field"><span>Limiar parede lateral (mm)</span><input id="calLl" type="number" min="30" required></label>
@@ -205,7 +238,7 @@
               <label class="field"><span>Distância ideal da parede (mm)</span><input id="calDi" type="number" min="25" required></label>
               <label class="field"><span>Kp reta IMU</span><input id="calKy" type="number" step="0.1" required></label>
               <label class="field"><span>Kp giro IMU</span><input id="calKg" type="number" step="0.1" required></label>
-              <label class="field"><span>Ângulo de 90° (graus)</span><input id="calA9" type="number" step="0.1" required></label>
+              <label class="field"><span>\u00c2ngulo de 90\u00b0 (graus)</span><input id="calA9" type="number" step="0.1" required></label>
               <label class="field"><span>Penalidade de curva</span><input id="calPc" type="number" min="0" max="30" required></label>
               <label class="field"><span>PWM teste avanço</span><input id="calPaf" type="number" min="40" max="255" required></label>
               <label class="field"><span>PWM teste ré</span><input id="calPrf" type="number" min="40" max="255" required></label>
@@ -217,6 +250,12 @@
             </div>
             <div class="form-footer"><span class="helper-text">Os parâmetros são enviados na ordem esperada pelo comando `cal:` do firmware.</span><button class="button button-primary" type="submit">Salvar e aplicar</button></div>
           </form>
+        </article>
+        <article class="panel ota-panel">
+          <div class="panel-heading"><div><span class="eyebrow">MANUTENÇ\u00c3O DO ESP32</span><h2>Atualização de firmware (OTA)</h2></div><span class="state-chip state-pending">Rede local</span></div>
+                <p class="helper-text">A atualização abre o gerenciador protegido do próprio ESP32. Gere um arquivo .bin para ESP32-S3 com partições OTA (dois slots de aplicativo), mantenha o robô parado e não desligue a alimentação durante a gravação.</p>
+          <div class="button-row"><button class="button button-primary" id="openOtaButton" type="button" disabled>Abrir atualizador OTA ↗</button></div>
+          <p class="helper-text">Na autenticação do navegador, use o usuário <code>micromouse</code> e a chave exibida no Monitor Serial. A atualização só é aceita com o robô em IDLE e sem testes ou joystick ativos.</p>
         </article>
         <article class="panel about-panel"><div><span class="eyebrow">APLICATIVO</span><h2>Micromouse App</h2><p>Esta versão comunica diretamente com o WebSocket local do ESP32-S3. A interface pode abrir offline, mas os comandos e a telemetria dependem de uma conexão ativa com o robô.</p><p class="muted">Versão inicial · Protocolo compatível com o firmware Wi-Fi dual.</p></div><button class="button button-secondary" type="button" data-command="__sync">Solicitar telemetria atual</button></article>
       </section>
